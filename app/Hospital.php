@@ -89,6 +89,9 @@ final class Hospital
         if ($filter) {
             $conditions[] = 'a.STATUS IN (' . $this->states($filter, $bind) . ')';
         }
+        if ($scope === 'billing') {
+            $conditions[] = '(y.PAY_ID IS NULL OR y.PAID_AMT < y.PATIENT_AMT)';
+        }
         if ($query !== '') {
             $conditions[] = '(INSTR(UPPER(p.PATIENT_NAME), UPPER(:search)) > 0 OR
                               INSTR(UPPER(a.RECEPTION_ID), UPPER(:search)) > 0 OR
@@ -221,8 +224,22 @@ final class Hospital
 
     public function bedOpen(array $bed): bool
     {
-        return $bed['ADMIT_ID'] === null && ($bed['STATUS'] ?? $this->term('bed_open')) === $this->term('bed_open')
+        return $bed['ADMIT_ID'] === null && $this->bedOperational($bed['STATUS'] ?? null)
             && $bed['ROOM_STATUS'] === $this->term('room_open');
+    }
+
+    public function bedOperational(?string $status): bool
+    {
+        return in_array($status, [$this->term('bed_open'), '운영'], true);
+    }
+
+    private function bedOperatingValue(string $current, bool $open): string
+    {
+        // Preserve the existing database's legacy operating-status vocabulary.
+        if (in_array($current, ['운영', '운영중지'], true)) {
+            return $open ? '운영' : '운영중지';
+        }
+        return $this->term($open ? 'bed_open' : 'bed_closed');
     }
 
     public function stays(?string $record = null): array
@@ -295,6 +312,7 @@ final class Hospital
         $id = in_array($action, ['patient_save', 'book', 'master_add', 'room_toggle', 'bed_toggle'], true) ? '' : field('id', 50);
         return match ($action) {
             'patient_save' => $this->savePatient(),
+            'patient_delete' => $this->deletePatient($id),
             'book' => $this->book(),
             'check_in', 'cancel', 'start' => $this->transition($id, $action, $page === 'dashboard'),
             'save_chart', 'test_order', 'prescribe', 'finish', 'refer' => $this->chartAction($id, $action),
@@ -350,12 +368,29 @@ final class Hospital
         return ['patients', ['patient' => $id], '환자 정보를 저장했습니다.'];
     }
 
+    private function deletePatient(string $id): array
+    {
+        if (field('confirm_delete', 3) !== 'yes') {
+            throw new InputError('환자 삭제 확인을 선택하세요.');
+        }
+        if (!$this->db->one('SELECT PATIENT_ID FROM PATIENTS WHERE PATIENT_ID = :id FOR UPDATE', ['id' => $id])) {
+            throw new InputError('환자를 찾을 수 없습니다.');
+        }
+        if ($this->db->one('SELECT RECEPTION_ID FROM APPOINTMENTS WHERE PATIENT_ID = :id FETCH FIRST 1 ROW ONLY', ['id' => $id])) {
+            throw new InputError('예약·접수 이력이 있는 환자는 삭제할 수 없습니다.');
+        }
+        if (!$this->db->execute('DELETE FROM PATIENTS WHERE PATIENT_ID = :id', ['id' => $id])) {
+            throw new InputError('환자를 찾을 수 없습니다.');
+        }
+        return ['patients', [], '환자를 삭제했습니다.'];
+    }
+
     private function book(): array
     {
         $selection = field('patient', 160);
         $parts = explode(' · ', $selection);
         $patient = boundedText(array_pop($parts), 50);
-        $patientRow = $this->db->one('SELECT PATIENT_NAME FROM PATIENTS WHERE PATIENT_ID = :id', ['id' => $patient]);
+        $patientRow = $this->db->one('SELECT PATIENT_NAME FROM PATIENTS WHERE PATIENT_ID = :id FOR UPDATE', ['id' => $patient]);
         if (!$patientRow || ($selection !== $patient && $selection !== $patientRow['PATIENT_NAME'] . ' · ' . $patient)) {
             throw new InputError('환자 검색 목록에서 환자를 선택하거나 정확한 환자 ID를 입력하세요.');
         }
@@ -489,7 +524,7 @@ final class Hospital
             $bed = field('bed', 50);
             $this->db->one('SELECT PATIENT_ID FROM PATIENTS WHERE PATIENT_ID = :id FOR UPDATE', ['id' => $visit['PATIENT_ID']]);
             $info = $this->lockBed($bed);
-            if ($info['ROOM_STATUS'] !== $this->term('room_open') || ($info['STATUS'] ?? $this->term('bed_open')) !== $this->term('bed_open')) {
+            if ($info['ROOM_STATUS'] !== $this->term('room_open') || !$this->bedOperational($info['STATUS'] ?? null)) {
                 throw new InputError('운영 중인 빈 병상을 선택하세요.');
             }
             $clock = $this->db->one("SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD HH24:MI:SS') AS CLOCK_TIME FROM DUAL");
@@ -652,7 +687,7 @@ final class Hospital
                 throw new InputError('재원 환자가 있는 병상은 운영 상태를 변경할 수 없습니다.');
             }
             $this->db->execute('UPDATE BEDS SET STATUS = :status WHERE BED_ID = :id',
-                ['status' => $this->term(($row['STATUS'] ?? $this->term('bed_open')) === $this->term('bed_open') ? 'bed_closed' : 'bed_open'), 'id' => $id]);
+                ['status' => $this->bedOperatingValue((string)$row['STATUS'], !$this->bedOperational($row['STATUS'])), 'id' => $id]);
         }
         return ['master', ['section' => 'wards'], '운영 상태를 변경했습니다.'];
     }

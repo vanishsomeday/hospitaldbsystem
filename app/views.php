@@ -259,7 +259,12 @@ function patientsView(Hospital $hospital): void
     endif; ?>
     <?php textarea('history', '과거 이력', $patient['HISTORY'] ?? '') ?>
     <?= button($patient ? '변경 저장' : '환자 등록') ?></form>
-    <?php if ($patient): ?><?= linkButton('이 환자로 접수', 'reception', ['patient' => $patient['PATIENT_ID']], 'button ghost') ?><?php endif ?>
+    <?php if ($patient): ?>
+        <?= linkButton('이 환자로 접수', 'reception', ['patient' => $patient['PATIENT_ID']], 'button ghost') ?>
+        <?php form('patients', 'patient_delete', ['id' => $patient['PATIENT_ID']], 'stack spaced') ?>
+        <label><input type="checkbox" name="confirm_delete" value="yes" required> 이 환자를 삭제합니다. 예약·접수 이력이 있으면 삭제할 수 없습니다.</label>
+        <?= button('환자 삭제', 'button secondary') ?></form>
+    <?php endif ?>
 </section>
 </div>
 <?php
@@ -630,7 +635,7 @@ function masterView(Hospital $hospital): void
             echo '<td>' . badge($r['STATUS']) . '</td><td>';
             if ($r['ADMIT_ID'] === null) {
                 form('master', 'bed_toggle', ['id' => $r['BED_ID'], 'section' => 'wards'], 'inline');
-                echo button($r['STATUS'] === $hospital->term('bed_open') ? '중지' : '운영', 'button secondary compact') . '</form>';
+                echo button($hospital->bedOperational($r['STATUS']) ? '중지' : '운영', 'button secondary compact') . '</form>';
             }
             echo '</td>';
         }); ?>
