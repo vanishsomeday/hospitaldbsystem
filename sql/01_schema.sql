@@ -90,7 +90,8 @@ CREATE TABLE prescriptions (
     med_id      VARCHAR2(20 CHAR) NOT NULL REFERENCES medicines (med_id),
     dose_amount NUMBER(9,3) NOT NULL CHECK (dose_amount > 0),
     daily_count NUMBER NOT NULL CHECK (daily_count BETWEEN 1 AND 999 AND daily_count = TRUNC(daily_count)),
-    total_days  NUMBER NOT NULL CHECK (total_days BETWEEN 1 AND 99999 AND total_days = TRUNC(total_days))
+    total_days  NUMBER NOT NULL CHECK (total_days BETWEEN 1 AND 99999 AND total_days = TRUNC(total_days)),
+    CONSTRAINT uq_hosp_rx_record_med UNIQUE (record_id, med_id)
 );
 
 CREATE TABLE rooms (
@@ -142,7 +143,6 @@ CREATE INDEX ix_hosp_appt_doctor_dt ON appointments (doctor_id, appt_dt);
 CREATE INDEX ix_hosp_appt_patient ON appointments (patient_id);
 CREATE INDEX ix_hosp_tests_record ON test_records (record_id);
 CREATE INDEX ix_hosp_tests_code ON test_records (test_code);
-CREATE INDEX ix_hosp_rx_record ON prescriptions (record_id);
 CREATE INDEX ix_hosp_rx_med ON prescriptions (med_id);
 CREATE INDEX ix_hosp_stay_bed ON admissions (bed_id, admit_dt, discharge_dt);
 

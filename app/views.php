@@ -157,6 +157,28 @@ function linkButton(string $text, string $page, array $params = [], string $clas
     return '<a class="' . e($class) . '" href="' . e(url($page, $params)) . '">' . e($text) . '</a>';
 }
 
+function listPage(string $key): ListPage
+{
+    $number = filter_var($_GET[$key] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    return new ListPage($number === false ? 1 : $number);
+}
+
+function pager(string $route, string $key, string $label, ListPage $page, array $params = []): void
+{
+    if ($page->number === 1 && !$page->hasNext) {
+        return;
+    }
+    $target = fn(int $number) => e(url($route, [$key => $number] + $params) . '#' . $key);
+    ?>
+    <nav class="pagination" aria-label="<?= e($label) ?> 페이지">
+        <?php if ($page->number > 2): ?><a class="button secondary compact" href="<?= $target(1) ?>">처음</a><?php endif ?>
+        <?php if ($page->number > 1): ?><a class="button secondary compact" href="<?= $target($page->number - 1) ?>">이전</a><?php endif ?>
+        <span aria-current="page"><?= e($page->number) ?>페이지</span>
+        <?php if ($page->hasNext): ?><a class="button secondary compact" href="<?= $target($page->number + 1) ?>">다음</a><?php endif ?>
+    </nav>
+    <?php
+}
+
 function visitTable(Hospital $hospital, array $rows, string $page, array $query = []): void
 {
     table(['접수 ID', '환자', '담당 의사', '일시', '상태', '처리'], $rows, function (array $row) use ($page, $hospital, $query): void {
@@ -231,17 +253,20 @@ function searchForm(string $page, string $query, string $placeholder): void
 function patientsView(Hospital $hospital): void
 {
     $query = param('q');
+    $page = listPage('list_page');
+    $listParams = ['q' => $query, 'list_page' => $page->number];
     $id = param('patient', 50);
     $patient = $id === '' ? [] : ($hospital->patients('', $id)[0] ?? throw new InputError('환자를 찾을 수 없습니다.'));
     ?>
 <div class="two-cols">
 <section class="panel">
-    <header class="panel-head"><h2>환자 목록</h2><?php if ($id !== '') echo linkButton('신규 환자', 'patients', ['q' => $query]); ?></header>
+    <header class="panel-head" id="list_page"><h2>환자 목록</h2><?php if ($id !== '') echo linkButton('신규 환자', 'patients', $listParams); ?></header>
     <?php searchForm('patients', $query, '성명 · 전화번호 · 환자 ID') ?>
-    <?php table(['환자 ID', '성명', '생년월일', '전화번호', '편집'], $hospital->patients($query), function (array $row) use ($query): void {
+    <?php table(['환자 ID', '성명', '생년월일', '전화번호', '편집'], $hospital->patients($query, page: $page), function (array $row) use ($listParams): void {
         cells($row, ['PATIENT_ID', 'PATIENT_NAME', 'DOB', 'PHONE']);
-        echo '<td>' . linkButton('열기', 'patients', ['patient' => $row['PATIENT_ID'], 'q' => $query], 'button secondary compact') . '</td>';
+        echo '<td>' . linkButton('열기', 'patients', ['patient' => $row['PATIENT_ID']] + $listParams, 'button secondary compact') . '</td>';
     }); ?>
+    <?php pager('patients', 'list_page', '환자 목록', $page, ['q' => $query, 'patient' => $id]) ?>
 </section>
 <section class="panel">
     <header class="panel-head"><h2><?= $patient ? '환자 정보 수정' : '신규 환자 등록' ?></h2></header>
@@ -273,6 +298,7 @@ function patientsView(Hospital $hospital): void
 function receptionView(Hospital $hospital): void
 {
     $query = param('q');
+    $page = listPage('list_page');
     $selected = param('patient', 50);
     $patients = $hospital->patientChoices();
     $selectedPatient = '';
@@ -302,9 +328,10 @@ function receptionView(Hospital $hospital): void
     <div class="form-end"><?= button('등록') ?></div></form>
 </section>
 <section class="panel">
-    <header class="panel-head"><h2>요청 및 진행 현황</h2></header>
+    <header class="panel-head" id="list_page"><h2>요청 및 진행 현황</h2></header>
     <?php searchForm('reception', $query, '환자 · 의사 · 접수 ID') ?>
-    <?php visitTable($hospital, $hospital->visits('reception', $query), 'reception') ?>
+    <?php visitTable($hospital, $hospital->visits('reception', $query, page: $page), 'reception') ?>
+    <?php pager('reception', 'list_page', '요청 및 진행 현황', $page, ['q' => $query, 'patient' => $selected]) ?>
 </section>
 <?php
 }
@@ -312,24 +339,26 @@ function receptionView(Hospital $hospital): void
 function clinicView(Hospital $hospital): void
 {
     $query = param('q');
+    $page = listPage('list_page');
     $doctor = param('doctor', 50);
     ?>
 <section class="panel">
-    <header class="panel-head"><h2>진료 대기열</h2></header>
+    <header class="panel-head" id="list_page"><h2>진료 대기열</h2></header>
     <form method="get" class="toolbar">
         <input type="hidden" name="page" value="clinic">
         <input name="q" aria-label="검색어" placeholder="환자 · 접수 ID" value="<?= e($query) ?>" maxlength="100">
         <?php selectField('doctor', '담당 의사', options($hospital->doctors(), 'DOCTOR_ID', 'DOC_NAME'), $doctor, false) ?>
         <?= button('검색', 'button secondary') ?>
     </form>
-    <?php visitTable($hospital, $hospital->visits('clinic', $query, $doctor), 'clinic') ?>
+    <?php visitTable($hospital, $hospital->visits('clinic', $query, $doctor, $page), 'clinic') ?>
+    <?php pager('clinic', 'list_page', '진료 대기열', $page, ['q' => $query, 'doctor' => $doctor]) ?>
 </section>
 <?php
 }
 
-function chartView(Hospital $hospital): void
+function chartView(Hospital $hospital, ?ChartConflict $conflict = null): void
 {
-    $id = param('id', 50);
+    $id = $conflict?->receptionId ?? param('id', 50);
     $visit = $hospital->visit($id);
     $record = $visit['RECORD_ID'];
     $patient = $hospital->patients('', $visit['PATIENT_ID'])[0] ?? [];
@@ -343,8 +372,16 @@ function chartView(Hospital $hospital): void
         <div><dt>생년월일</dt><dd><?= e($patient['DOB'] ?? '—') ?></dd></div>
         <div><dt>과거 이력</dt><dd><?= e($patient['HISTORY'] ?? '—') ?></dd></div>
     </dl>
+    <?php if ($conflict !== null): ?>
+        <p class="notice error" role="alert"><?= e($conflict->getMessage()) ?>
+            <?= $editable ? '아래의 최신 차트에 필요한 내용을 반영한 뒤 다시 저장하세요.' : '현재 진료 상태에서는 차트를 수정할 수 없습니다.' ?></p>
+        <h3>이 탭에서 작성한 내용</h3>
+        <dl class="details"><div><dt>증상</dt><dd><?= e($conflict->draft['SYMPTOM']) ?></dd></div>
+            <div><dt>진단 내용</dt><dd><?= e($conflict->draft['DIAGNOSIS']) ?></dd></div></dl>
+        <h3>최신 차트</h3>
+    <?php endif ?>
     <?php if ($editable): ?>
-        <?php form('chart', 'save_chart', ['id' => $id], 'stack') ?>
+        <?php form('chart', 'save_chart', ['id' => $id, 'chart_version' => Hospital::chartVersion($id, $visit)], 'stack', ['id' => $id]) ?>
         <?php textarea('symptom', '증상', $visit['SYMPTOM']); textarea('diagnosis', '진단 내용', $visit['DIAGNOSIS']); ?>
         <div class="actions"><?= button('차트 저장') ?><?= button('입원 의뢰', 'button secondary', 'refer') ?><?= button('진료 완료', 'button secondary', 'finish') ?></div>
         </form>
@@ -392,11 +429,13 @@ function chartView(Hospital $hospital): void
 </section>
 </div>
 <section class="panel">
-    <header class="panel-head"><h2>과거 진료 기록</h2></header>
-    <?php table(['진료 일시', '담당 의사', '증상', '진단', '차트'], $hospital->history($visit['PATIENT_ID'], $id), function (array $row): void {
+    <header class="panel-head" id="history_page"><h2>과거 진료 기록</h2></header>
+    <?php $historyPage = listPage('history_page');
+    table(['진료 일시', '담당 의사', '증상', '진단', '차트'], $hospital->history($visit['PATIENT_ID'], $id, $historyPage), function (array $row): void {
         cells($row, ['TREATED', 'DOC_NAME', 'SYMPTOM', 'DIAGNOSIS']);
         echo '<td>' . linkButton('열기', 'chart', ['id' => $row['RECEPTION_ID']], 'button secondary compact') . '</td>';
     }); ?>
+    <?php pager('chart', 'history_page', '과거 진료 기록', $historyPage, ['id' => $id]) ?>
 </section>
 <?php
 }
@@ -409,27 +448,29 @@ function prescriptionTable(array $rows): void
 
 function labView(Hospital $hospital): void
 {
-    $rows = $hospital->tests();
-    $waiting = $hospital->term('test_waiting');
+    $waitingPage = listPage('waiting_page');
+    $historyPage = listPage('history_page');
     ?>
 <section class="panel">
-    <header class="panel-head"><h2>검사 대기열</h2></header>
-    <?php table(['환자', '검사', '예약 일시', '결과 입력'], array_values(array_filter($rows, fn(array $row) => $row['STATUS'] === $waiting)), function (array $row): void {
+    <header class="panel-head" id="waiting_page"><h2>검사 대기열</h2></header>
+    <?php table(['환자', '검사', '예약 일시', '결과 입력'], $hospital->tests(page: $waitingPage, waitingOnly: true), function (array $row): void {
         cells($row, ['PATIENT_NAME', 'TEST_NAME', 'RSV_TIME']);
         echo '<td>';
         form('lab', 'save_result', ['id' => $row['TEST_ID']], 'toolbar');
         input('result', '검사 결과', 'text', '', false, 'maxlength="1000"');
         echo button('결과 저장', 'button compact') . button('검사 취소', 'button ghost compact', 'cancel_test') . '</form></td>';
     }); ?>
+    <?php pager('lab', 'waiting_page', '검사 대기열', $waitingPage, ['history_page' => $historyPage->number]) ?>
 </section>
 <section class="panel">
-    <header class="panel-head"><h2>검사 처리 내역</h2></header>
-    <?php table(['환자', '검사', '상태', '실시 일시', '결과', '차트'], array_values(array_filter($rows, fn(array $row) => $row['STATUS'] !== $waiting)), function (array $row): void {
+    <header class="panel-head" id="history_page"><h2>검사 처리 내역</h2></header>
+    <?php table(['환자', '검사', '상태', '실시 일시', '결과', '차트'], $hospital->tests(page: $historyPage, waitingOnly: false), function (array $row): void {
         cells($row, ['PATIENT_NAME', 'TEST_NAME']);
-        echo '<td>' . badge($row['STATUS']) . '</td>';
+        echo '<td>' . badge($row['STATUS'] ?? '미지정') . '</td>';
         cells($row, ['EXEC_TIME', 'RESULT_VAL']);
         echo '<td>' . linkButton('열기', 'chart', ['id' => $row['RECEPTION_ID']], 'button secondary compact') . '</td>';
     }); ?>
+    <?php pager('lab', 'history_page', '검사 처리 내역', $historyPage, ['waiting_page' => $waitingPage->number]) ?>
 </section>
 <?php
 }
@@ -445,7 +486,8 @@ function wardsView(Hospital $hospital): void
             $available[$bed['BED_ID']] = $room . ' / ' . $bed['BED_NO'] . '번 병상';
         }
     }
-    $stays = $hospital->stays();
+    $waitingPage = listPage('waiting_page');
+    $historyPage = listPage('history_page');
     ?>
 <section class="panel">
     <header class="panel-head"><h2>병상 현황</h2><?= linkButton('병실 · 병상 등록', 'master', ['section' => 'wards']) ?></header>
@@ -463,8 +505,8 @@ function wardsView(Hospital $hospital): void
     <?php endforeach ?></div>
 </section>
 <section class="panel">
-    <header class="panel-head"><h2>입원 대기</h2></header>
-    <?php table(['환자', '담당 의사', '병상 배정'], $hospital->visits('admissions'), function (array $row) use ($available): void {
+    <header class="panel-head" id="waiting_page"><h2>입원 대기</h2></header>
+    <?php table(['환자', '담당 의사', '병상 배정'], $hospital->visits('admissions', page: $waitingPage), function (array $row) use ($available): void {
         cells($row, ['PATIENT_NAME', 'DOC_NAME']);
         echo '<td>';
         if ($available) {
@@ -477,10 +519,11 @@ function wardsView(Hospital $hospital): void
         }
         echo '</td>';
     }); ?>
+    <?php pager('wards', 'waiting_page', '입원 대기', $waitingPage, ['history_page' => $historyPage->number]) ?>
 </section>
 <section class="panel">
-    <header class="panel-head"><h2>입원 · 퇴원 내역</h2></header>
-    <?php table(['환자', '병실', '병상', '입원 일시', '퇴원 일시', '사유', '처리'], $stays, function (array $row): void {
+    <header class="panel-head" id="history_page"><h2>입원 · 퇴원 내역</h2></header>
+    <?php table(['환자', '병실', '병상', '입원 일시', '퇴원 일시', '사유', '처리'], $hospital->stays(page: $historyPage), function (array $row): void {
         cells($row, ['PATIENT_NAME', 'ROOM_NO', 'BED_NO', 'ADMIT_TIME', 'DISCHARGE_TIME', 'REASON']);
         echo '<td>';
         if ($row['DISCHARGE_TIME'] === null) {
@@ -488,20 +531,24 @@ function wardsView(Hospital $hospital): void
         }
         echo '</td>';
     }); ?>
+    <?php pager('wards', 'history_page', '입원 · 퇴원 내역', $historyPage, ['waiting_page' => $waitingPage->number]) ?>
 </section>
 <?php
 }
 
 function billingView(Hospital $hospital): void
 {
+    $waitingPage = listPage('waiting_page');
+    $historyPage = listPage('history_page');
     ?>
 <section class="panel">
-    <header class="panel-head"><h2>수납 대기</h2></header>
-    <?php visitTable($hospital, $hospital->visits('billing'), 'billing') ?>
+    <header class="panel-head" id="waiting_page"><h2>수납 대기</h2></header>
+    <?php visitTable($hospital, $hospital->visits('billing', page: $waitingPage), 'billing') ?>
+    <?php pager('billing', 'waiting_page', '수납 대기', $waitingPage, ['history_page' => $historyPage->number]) ?>
 </section>
 <section class="panel">
-    <header class="panel-head"><h2>청구 · 수납 내역</h2></header>
-    <?php table(['환자', '총 청구금액', '환자 부담금', '수납 금액', '상태', '수납 일시', '상세'], $hospital->payments(), function (array $row): void {
+    <header class="panel-head" id="history_page"><h2>청구 · 수납 내역</h2></header>
+    <?php table(['환자', '총 청구금액', '환자 부담금', '수납 금액', '상태', '수납 일시', '상세'], $hospital->payments($historyPage), function (array $row): void {
         cells($row, ['PATIENT_NAME']);
         foreach (['TOTAL_AMT', 'PATIENT_AMT', 'PAID_AMT'] as $column) {
             echo '<td>' . e(won(cents((string)$row[$column]))) . '</td>';
@@ -510,6 +557,7 @@ function billingView(Hospital $hospital): void
         cells($row, ['PAID_TIME']);
         echo '<td>' . linkButton('보기', 'bill', ['id' => $row['RECEPTION_ID']], 'button secondary compact') . '</td>';
     }); ?>
+    <?php pager('billing', 'history_page', '청구 · 수납 내역', $historyPage, ['waiting_page' => $waitingPage->number]) ?>
 </section>
 <?php
 }

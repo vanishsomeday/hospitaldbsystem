@@ -71,6 +71,7 @@ td .toolbar { margin: 0; }
 .button.compact { min-height: 1.85rem; padding: .3rem .48rem; font-size: .76rem; }
 .inline { display: inline-flex; margin-right: .22rem; }
 .table-wrap { overflow: auto; }
+.pagination { display: flex; justify-content: center; align-items: center; gap: .75rem; margin-top: .8rem; font-size: .85rem; }
 table { border-collapse: collapse; width: 100%; text-align: left; font-size: .86rem; }
 th { color: #455572; background: #eff4fb; font-size: .8rem; white-space: nowrap; }
 th, td { border-bottom: 1px solid var(--line); padding: .6rem .65rem; vertical-align: middle; }

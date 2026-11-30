@@ -84,20 +84,32 @@ try {
     }
     $hospital = new Hospital($db, $fee, $config['terms'] ?? [], (bool)($config['sync_legacy_bed_status'] ?? false));
 
+    $chartConflict = null;
     if ($post) {
         $action = field('submit_action', 25, false) ?: field('action', 25);
-        [$nextPage, $params, $message] = $hospital->act($action, $page);
-        $db->commit();
-        flash('success', $message);
-        if ($nextPage === 'dashboard' && $dashboardDay !== '') {
-            $params['date'] = $dashboardDay;
+        try {
+            [$nextPage, $params, $message] = $hospital->act($action, $page);
+            $db->commit();
+            flash('success', $message);
+            if ($nextPage === 'dashboard' && $dashboardDay !== '') {
+                $params['date'] = $dashboardDay;
+            }
+            redirectTo($nextPage, $params);
+        } catch (ChartConflict $error) {
+            $db->rollback();
+            http_response_code(409);
+            $chartConflict = $error;
+            $page = 'chart';
         }
-        redirectTo($nextPage, $params);
     }
 
     ob_start();
     try {
-        renderPage($hospital, $page, $dashboardDay);
+        if ($chartConflict !== null) {
+            chartView($hospital, $chartConflict);
+        } else {
+            renderPage($hospital, $page, $dashboardDay);
+        }
         $content = ob_get_clean();
     } catch (Throwable $error) {
         ob_end_clean();

@@ -1,7 +1,17 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ListPage.php';
+
 final class InputError extends RuntimeException {}
+
+final class ChartConflict extends RuntimeException
+{
+    public function __construct(public readonly string $receptionId, public readonly array $draft)
+    {
+        parent::__construct('차트 내용이나 진료 상태가 변경되어 저장하지 못했습니다.');
+    }
+}
 
 final class Hospital
 {
@@ -76,7 +86,7 @@ final class Hospital
                 LEFT JOIN PAYMENTS y ON y.RECEPTION_ID = a.RECEPTION_ID";
     }
 
-    public function visits(string $scope, string $query = '', string $doctor = ''): array
+    public function visits(string $scope, string $query = '', string $doctor = '', ?ListPage $page = null): array
     {
         $bind = [];
         $conditions = [];
@@ -104,7 +114,8 @@ final class Hospital
         }
         $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
         $order = in_array($scope, ['clinic', 'admissions'], true) ? 'ASC' : 'DESC';
-        return $this->db->all($this->visitSelect() . $where . " ORDER BY COALESCE(a.APPT_DT, a.RECEPT_DT) $order NULLS LAST, a.RECEPTION_ID FETCH FIRST 150 ROWS ONLY", $bind);
+        return ($page ?? new ListPage())->fetch($this->db, $this->visitSelect() . $where
+            . " ORDER BY COALESCE(a.APPT_DT, a.RECEPT_DT) $order NULLS LAST, a.RECEPTION_ID", $bind);
     }
 
     public function scheduledVisits(string $day): array
@@ -130,7 +141,7 @@ final class Hospital
         ) ?? [];
     }
 
-    public function patients(string $search = '', string $id = ''): array
+    public function patients(string $search = '', string $id = '', ?ListPage $page = null): array
     {
         $gender = $this->db->has('PATIENTS', 'GENDER') ? 'GENDER' : 'NULL AS GENDER';
         $sql = "SELECT PATIENT_ID, PATIENT_NAME, TO_CHAR(BIRTH_DATE, 'YYYY-MM-DD') AS DOB, PHONE,
@@ -144,7 +155,7 @@ final class Hospital
                             INSTR(UPPER(CAST(PATIENT_ID AS VARCHAR2(50))), UPPER(:q)) > 0 OR INSTR(PHONE, :q) > 0';
             $bind['q'] = $search;
         }
-        return $this->db->all($sql . ' ORDER BY PATIENT_NAME, PATIENT_ID FETCH FIRST 150 ROWS ONLY', $bind);
+        return ($page ?? new ListPage())->fetch($this->db, $sql . ' ORDER BY PATIENT_NAME, PATIENT_ID', $bind);
     }
 
     public function patientChoices(): array
@@ -176,17 +187,17 @@ final class Hospital
             ?? throw new InputError('진료 접수를 찾을 수 없습니다.');
     }
 
-    public function history(string $patient, string $currentReception): array
+    public function history(string $patient, string $currentReception, ?ListPage $page = null): array
     {
-        return $this->db->all("SELECT m.RECORD_ID, a.RECEPTION_ID, d.DOC_NAME,
+        return ($page ?? new ListPage())->fetch($this->db, "SELECT m.RECORD_ID, a.RECEPTION_ID, d.DOC_NAME,
                   TO_CHAR(m.TREATMENT_DT, '" . self::TIME . "') AS TREATED, m.SYMPTOM, m.DIAGNOSIS
             FROM MEDICAL_RECORDS m JOIN APPOINTMENTS a ON a.RECEPTION_ID = m.RECEPTION_ID
             JOIN DOCTORS d ON d.DOCTOR_ID = a.DOCTOR_ID
             WHERE a.PATIENT_ID = :patient AND a.RECEPTION_ID <> :current_reception
-            ORDER BY m.TREATMENT_DT DESC FETCH FIRST 20 ROWS ONLY", ['patient' => $patient, 'current_reception' => $currentReception]);
+            ORDER BY m.TREATMENT_DT DESC, m.RECORD_ID", ['patient' => $patient, 'current_reception' => $currentReception], 20);
     }
 
-    public function tests(?string $record = null): array
+    public function tests(?string $record = null, ?ListPage $page = null, ?bool $waitingOnly = null): array
     {
         $sql = "SELECT t.TEST_ID, t.STATUS, t.RESULT_VAL, i.TEST_NAME, i.BASE_PRICE, a.RECEPTION_ID, p.PATIENT_NAME,
                        TO_CHAR(t.RSV_DT, '" . self::TIME . "') AS RSV_TIME,
@@ -198,8 +209,14 @@ final class Hospital
         if ($record !== null) {
             return $this->db->all($sql . ' WHERE t.RECORD_ID = :id ORDER BY t.RSV_DT, t.TEST_ID', ['id' => $record]);
         }
-        return $this->db->all($sql . ' ORDER BY CASE WHEN t.STATUS = :waiting THEN 0 ELSE 1 END, t.RSV_DT DESC NULLS LAST, t.TEST_ID FETCH FIRST 150 ROWS ONLY',
-            ['waiting' => $this->term('test_waiting')]);
+        $filter = match ($waitingOnly) {
+            true => ' WHERE t.STATUS = :waiting',
+            false => ' WHERE t.STATUS <> :waiting OR t.STATUS IS NULL',
+            null => '',
+        };
+        $priority = $waitingOnly === null ? 'CASE WHEN t.STATUS = :waiting THEN 0 ELSE 1 END, ' : '';
+        return ($page ?? new ListPage())->fetch($this->db, $sql . $filter . ' ORDER BY ' . $priority
+            . 't.RSV_DT DESC NULLS LAST, t.TEST_ID', ['waiting' => $this->term('test_waiting')]);
     }
 
     public function prescriptions(string $record): array
@@ -242,7 +259,7 @@ final class Hospital
         return $this->term($open ? 'bed_open' : 'bed_closed');
     }
 
-    public function stays(?string $record = null): array
+    public function stays(?string $record = null, ?ListPage $page = null): array
     {
         $sql = "SELECT ad.ADMIT_ID, a.RECEPTION_ID, p.PATIENT_NAME, r.ROOM_NO, b.BED_NO, ad.REASON,
                        TO_CHAR(ad.ADMIT_DT, '" . self::TIME . "') AS ADMIT_TIME,
@@ -253,7 +270,8 @@ final class Hospital
         if ($record !== null) {
             return $this->db->all($sql . ' WHERE ad.RECORD_ID = :id', ['id' => $record]);
         }
-        return $this->db->all($sql . ' ORDER BY CASE WHEN ad.DISCHARGE_DT IS NULL THEN 0 ELSE 1 END, ad.ADMIT_DT DESC FETCH FIRST 100 ROWS ONLY');
+        return ($page ?? new ListPage())->fetch($this->db, $sql
+            . ' ORDER BY CASE WHEN ad.DISCHARGE_DT IS NULL THEN 0 ELSE 1 END, ad.ADMIT_DT DESC, ad.ADMIT_ID', [], 100);
     }
 
     public function testCatalog(): array
@@ -280,13 +298,13 @@ final class Hospital
         ];
     }
 
-    public function payments(): array
+    public function payments(?ListPage $page = null): array
     {
-        return $this->db->all("SELECT y.PAY_ID, y.RECEPTION_ID, p.PATIENT_NAME, y.TOTAL_AMT, y.PATIENT_AMT,
+        return ($page ?? new ListPage())->fetch($this->db, "SELECT y.PAY_ID, y.RECEPTION_ID, p.PATIENT_NAME, y.TOTAL_AMT, y.PATIENT_AMT,
             y.PAID_AMT, y.STATUS, y.PAY_METHOD, TO_CHAR(y.PAY_DT, '" . self::TIME . "') AS PAID_TIME
             FROM PAYMENTS y JOIN APPOINTMENTS a ON a.RECEPTION_ID = y.RECEPTION_ID
             JOIN PATIENTS p ON p.PATIENT_ID = a.PATIENT_ID
-            ORDER BY y.PAY_DT DESC NULLS LAST, y.PAY_ID FETCH FIRST 100 ROWS ONLY");
+            ORDER BY y.PAY_DT DESC NULLS LAST, y.PAY_ID", [], 100);
     }
 
     public function bill(string $id): array
@@ -325,10 +343,16 @@ final class Hospital
         };
     }
 
+    private function lockReception(string $id): array
+    {
+        return $this->db->one('SELECT RECEPTION_ID, PATIENT_ID, STATUS FROM APPOINTMENTS WHERE RECEPTION_ID = :id FOR UPDATE', ['id' => $id])
+            ?? throw new InputError('진료 접수를 찾을 수 없습니다.');
+    }
+
     private function lockedVisit(string $id, array $allowed): array
     {
-        $row = $this->db->one('SELECT RECEPTION_ID, PATIENT_ID, STATUS FROM APPOINTMENTS WHERE RECEPTION_ID = :id FOR UPDATE', ['id' => $id]);
-        if (!$row || !$this->visitHasStatus($row['STATUS'], ...$allowed)) {
+        $row = $this->lockReception($id);
+        if (!$this->visitHasStatus($row['STATUS'], ...$allowed)) {
             throw new InputError('현재 접수 상태에서 처리할 수 없습니다. 화면을 새로고침하세요.');
         }
         return $row;
@@ -404,11 +428,17 @@ final class Hospital
         if (!$this->db->one('SELECT DOCTOR_ID FROM DOCTORS WHERE DOCTOR_ID = :id FOR UPDATE', ['id' => $doctor])) {
             throw new InputError('의사를 찾을 수 없습니다.');
         }
-        if ($kind === 'scheduled' && $this->db->one("SELECT RECEPTION_ID FROM APPOINTMENTS
-                WHERE DOCTOR_ID = :doctor AND APPT_DT >= TO_DATE(:time, 'YYYY-MM-DD HH24:MI')
+        if ($kind === 'scheduled') {
+            $conflict = $this->db->one("SELECT CASE WHEN PATIENT_ID = :patient THEN 1 ELSE 0 END AS PATIENT_CONFLICT
+                FROM APPOINTMENTS WHERE (PATIENT_ID = :patient OR DOCTOR_ID = :doctor)
+                AND APPT_DT >= TO_DATE(:time, 'YYYY-MM-DD HH24:MI')
                 AND APPT_DT < TO_DATE(:time, 'YYYY-MM-DD HH24:MI') + 1/1440 AND STATUS <> :cancelled FETCH FIRST 1 ROW ONLY",
-            ['doctor' => $doctor, 'time' => $appointment->format('Y-m-d H:i'), 'cancelled' => $this->term('cancelled')])) {
-            throw new InputError('해당 의사의 같은 시각에 예약이 있습니다.');
+                ['patient' => $patient, 'doctor' => $doctor, 'time' => $appointment->format('Y-m-d H:i'), 'cancelled' => $this->term('cancelled')]);
+            if ($conflict) {
+                throw new InputError((int)$conflict['PATIENT_CONFLICT'] === 1
+                    ? '이 환자는 같은 시각에 이미 예약이 있습니다.'
+                    : '해당 의사의 같은 시각에 예약이 있습니다.');
+            }
         }
         $registered = $kind === 'walk_in' || $this->db->column('APPOINTMENTS', 'RECEPT_DT')['NULLABLE'] === 'N' ? $now : null;
         $this->db->insert('APPOINTMENTS', [
@@ -440,13 +470,26 @@ final class Hospital
         return ['chart', ['id' => $id], '진료를 시작했습니다.'];
     }
 
+    public static function chartVersion(string $receptionId, ?array $chart): string
+    {
+        return hash('sha256', serialize([
+            $receptionId, $chart['RECORD_ID'] ?? null, $chart['SYMPTOM'] ?? null, $chart['DIAGNOSIS'] ?? null,
+        ]));
+    }
+
     private function chartAction(string $id, string $action): array
     {
-        $this->lockedVisit($id, ['treating', 'tested']);
-        $record = $this->db->one('SELECT RECORD_ID FROM MEDICAL_RECORDS WHERE RECEPTION_ID = :id', ['id' => $id])['RECORD_ID'] ?? null;
         if (in_array($action, ['save_chart', 'finish', 'refer'], true)) {
             $data = ['SYMPTOM' => field('symptom', 1000, $action !== 'save_chart'),
                      'DIAGNOSIS' => field('diagnosis', 1000, $action !== 'save_chart')];
+            // The reception lock also serializes two tabs creating the first chart.
+            $visit = $this->lockReception($id);
+            $chart = $this->db->one('SELECT RECORD_ID, SYMPTOM, DIAGNOSIS FROM MEDICAL_RECORDS WHERE RECEPTION_ID = :id FOR UPDATE', ['id' => $id]);
+            if (!$this->visitHasStatus($visit['STATUS'], 'treating', 'tested')
+                || !hash_equals(self::chartVersion($id, $chart), field('chart_version', 64, false))) {
+                throw new ChartConflict($id, $data);
+            }
+            $record = $chart['RECORD_ID'] ?? null;
             if ($record === null) {
                 $record = $this->db->insert('MEDICAL_RECORDS', ['RECEPTION_ID' => $id, 'TREATMENT_DT' => new DateTimeImmutable()] + $data, 'RECORD_ID', 'MR');
             } else {
@@ -462,6 +505,8 @@ final class Hospital
                 default => '진료기록을 저장했습니다.',
             };
         } else {
+            $this->lockedVisit($id, ['treating', 'tested']);
+            $record = $this->db->one('SELECT RECORD_ID FROM MEDICAL_RECORDS WHERE RECEPTION_ID = :id', ['id' => $id])['RECORD_ID'] ?? null;
             if ($record === null) {
                 throw new InputError('진료기록을 먼저 저장하세요.');
             }
@@ -482,7 +527,13 @@ final class Hospital
                 if ((float)$dose <= 0) {
                     throw new InputError('1회 투여량은 양수여야 합니다.');
                 }
-                $this->db->insert('PRESCRIPTIONS', ['RECORD_ID' => $record, 'MED_ID' => field('medicine', 50), 'DOSE_AMOUNT' => $dose,
+                $medicine = field('medicine', 50);
+                if ($this->db->one('SELECT PRES_ID FROM PRESCRIPTIONS
+                    WHERE RECORD_ID = :record_id AND MED_ID = :medicine FETCH FIRST 1 ROW ONLY',
+                    ['record_id' => $record, 'medicine' => $medicine])) {
+                    throw new InputError('이 진료에 이미 등록된 약품입니다.');
+                }
+                $this->db->insert('PRESCRIPTIONS', ['RECORD_ID' => $record, 'MED_ID' => $medicine, 'DOSE_AMOUNT' => $dose,
                     'DAILY_COUNT' => integerField('daily', 1, 999), 'TOTAL_DAYS' => integerField('days', 1, 99999)], 'PRES_ID', 'RX');
                 $message = '처방을 등록했습니다.';
             }

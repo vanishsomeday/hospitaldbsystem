@@ -58,6 +58,17 @@ hospital.local.php에 설정한 app_user와 app_password로 로그인합니다.
 - app/http.php: 입력 검증 및 공통 함수
 - hospital.local.php: 실제 실행 설정
 - sql/00_inspect.sql: 기존 DB 구조와 제약조건 확인
+
+## 학교 DB 적용 및 병상 상태 확인
+
+기존 팀 DB에 처방 중복 방지 제약을 적용하려면 프로젝트 루트에서 팀 계정으로 새 SQL*Plus 세션을 열고 `@sql/03_unique_prescription.sql`을 실행하세요. 같은 진료와 약품 조합이 여러 건이면 스크립트가 해당 조합을 표시하고 종료합니다. 팀에서 처방 원본을 확인해 중복을 정리한 후 다시 실행하세요. 신규 설치용 `sql/01_schema.sql`에는 같은 제약이 포함되어 있습니다.
+
+병상 상태를 확인하려면 웹 앱의 `hospital.local.php`에 설정한 Oracle 계정으로 접속해 `@sql/inspect_bed_status.sql`을 실행하세요. 이 스크립트는 조회만 수행합니다.
+
+- `BEDS.STATUS`별 전체 병상 수와 재원 중인 병상 수를 확인합니다. 재원 여부는 같은 병상에 퇴원일이 비어 있는 입원 기록이 있는지로 판단합니다.
+- `BEDS.STATUS`의 기본값과 체크 제약의 허용 값을 확인합니다. `ENABLED`는 새 입력에 제약을 적용한다는 뜻이고, `VALIDATED`는 기존 행까지 검증했다는 뜻입니다. 병실과 병상의 상태는 각각 확인하세요.
+- 결과를 앱의 `terms.bed_open`, `terms.bed_closed` 설정과 비교합니다. 기본값은 각각 `사용가능`, `사용중지`입니다. `sync_legacy_bed_status`가 켜져 있으면 입원 시 기록하는 `terms.bed_occupied` 값(기본 `사용중`)도 제약이 허용하는지 확인하세요.
+
 ## 수정 및 회귀 검증
 
 - 환자 정보 수정 화면의 삭제 확인란을 선택하면 환자를 삭제할 수 있습니다. 예약·접수 이력은 취소 건을 포함해 보존하며, 이력이 있는 환자는 삭제를 거부합니다. 삭제·예약 등록은 환자 행을 잠그고 외래키 제약도 유지합니다.
@@ -68,6 +79,9 @@ PHP 8.1 이상과 PDO SQLite로 운영 DB 없이 회귀 검증합니다.
 
 ```sh
 php tests/regression.php
+php tests/duplicates.php
+php tests/chart_conflict.php
+php tests/pagination.php
 find app public tests -name '*.php' -exec php -l {} \;
 ```
 
