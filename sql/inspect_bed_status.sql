@@ -7,6 +7,7 @@ COLUMN data_default FORMAT A26
 COLUMN search_condition_vc FORMAT A70 WORD_WRAPPED
 COLUMN constraint_name FORMAT A30
 COLUMN status FORMAT A18
+COLUMN status_code FORMAT A34
 
 PROMPT [1] Current account and hospital tables
 SELECT USER AS schema_name FROM dual;
@@ -18,7 +19,8 @@ PROMPT [2] Stored bed statuses, including beds with an ongoing admission
 WITH occupied AS (
     SELECT DISTINCT bed_id FROM admissions WHERE discharge_dt IS NULL
 )
-SELECT b.status, COUNT(*) AS total_beds, COUNT(o.bed_id) AS occupied_beds
+SELECT b.status, ASCIISTR(b.status) AS status_code,
+       COUNT(*) AS total_beds, COUNT(o.bed_id) AS occupied_beds
 FROM beds b LEFT JOIN occupied o ON o.bed_id = b.bed_id
 GROUP BY b.status
 ORDER BY b.status NULLS FIRST;

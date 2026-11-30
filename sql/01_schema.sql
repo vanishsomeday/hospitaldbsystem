@@ -105,7 +105,7 @@ CREATE TABLE beds (
     bed_id  VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_beds PRIMARY KEY,
     room_id VARCHAR2(20 CHAR) NOT NULL REFERENCES rooms (room_id),
     bed_no  VARCHAR2(20 CHAR) NOT NULL,
-    status  VARCHAR2(20 CHAR) DEFAULT '사용가능' NOT NULL CHECK (status IN ('사용가능','사용중지')),
+    status  VARCHAR2(20 CHAR) DEFAULT '운영' NOT NULL CHECK (status IN ('운영','운영중지')),
     CONSTRAINT uq_hosp_room_bed UNIQUE (room_id, bed_no)
 );
 

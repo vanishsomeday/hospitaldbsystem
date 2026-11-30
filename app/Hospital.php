@@ -23,7 +23,7 @@ final class Hospital
         'scheduled' => '일반진료', 'walk_in' => '당일접수',
         'test_waiting' => '검사대기', 'test_done' => '검사완료', 'test_cancelled' => '검사취소',
         'room_open' => '운영', 'room_closed' => '운영중지',
-        'bed_open' => '사용가능', 'bed_closed' => '사용중지', 'bed_occupied' => '사용중',
+        'bed_open' => '운영', 'bed_closed' => '운영중지', 'bed_occupied' => '사용중',
         'unpaid' => '미수납', 'partial' => '부분수납', 'paid' => '결제완료',
         'card' => '신용카드', 'cash' => '현금', 'transfer' => '계좌이체',
         'gender_m' => 'M', 'gender_f' => 'F',
@@ -247,16 +247,12 @@ final class Hospital
 
     public function bedOperational(?string $status): bool
     {
-        return in_array($status, [$this->term('bed_open'), '운영'], true);
-    }
-
-    private function bedOperatingValue(string $current, bool $open): string
-    {
-        // Preserve the existing database's legacy operating-status vocabulary.
-        if (in_array($current, ['운영', '운영중지'], true)) {
-            return $open ? '운영' : '운영중지';
-        }
-        return $this->term($open ? 'bed_open' : 'bed_closed');
+        return match ($status) {
+            $this->term('bed_open') => true,
+            $this->term('bed_closed'), $this->term('bed_occupied') => false,
+            '운영', '사용가능' => true,
+            default => false,
+        };
     }
 
     public function stays(?string $record = null, ?ListPage $page = null): array
@@ -737,8 +733,9 @@ final class Hospital
             if ($this->db->one('SELECT ADMIT_ID FROM ADMISSIONS WHERE BED_ID = :id AND DISCHARGE_DT IS NULL FETCH FIRST 1 ROW ONLY', ['id' => $id])) {
                 throw new InputError('재원 환자가 있는 병상은 운영 상태를 변경할 수 없습니다.');
             }
+            $open = $this->bedOperational($row['STATUS']);
             $this->db->execute('UPDATE BEDS SET STATUS = :status WHERE BED_ID = :id',
-                ['status' => $this->bedOperatingValue((string)$row['STATUS'], !$this->bedOperational($row['STATUS'])), 'id' => $id]);
+                ['status' => $this->term($open ? 'bed_closed' : 'bed_open'), 'id' => $id]);
         }
         return ['master', ['section' => 'wards'], '운영 상태를 변경했습니다.'];
     }
