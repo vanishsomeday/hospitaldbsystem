@@ -63,3 +63,68 @@ if (workflowTabs.length) {
     activate(selected);
     workflowTabs.forEach(tab => tab.addEventListener('click', () => activate(tab.dataset.workflowTab)));
 }
+
+const floorButtons = [...document.querySelectorAll('[data-floor-filter]')];
+const floorRooms = [...document.querySelectorAll('[data-room-floor]')];
+floorButtons.forEach(button => button.addEventListener('click', () => {
+    const floor = button.dataset.floorFilter;
+    floorButtons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    floorRooms.forEach(room => { room.hidden = floor !== 'all' && room.dataset.roomFloor !== floor; });
+}));
+document.querySelectorAll('.pagination[data-sort-key]').forEach(pager => {
+    let options;
+    try { options = JSON.parse(pager.dataset.sortOptions); } catch (_) { return; }
+    if (!Object.keys(options).length) return;
+    const panel = pager.closest('.panel');
+    const header = panel?.querySelector('.panel-head');
+    if (!header) return;
+    const label = document.createElement('label');
+    label.className = 'list-sort';
+    label.textContent = '정렬';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', '목록 정렬');
+    select.add(new Option('기본 정렬', ''));
+    Object.entries(options).forEach(([value, name]) => select.add(new Option(name, value)));
+    select.value = pager.dataset.sortValue;
+    select.addEventListener('change', () => {
+        const url = new URL(location.href);
+        url.searchParams.set(pager.dataset.sortKey, '1');
+        url.searchParams.set(pager.dataset.sortKey + '_sort', select.value);
+        url.hash = pager.dataset.sortKey;
+        location.assign(url.href);
+    });
+    label.append(select);
+    header.append(label);
+});
+// Non-paginated tables are complete datasets; sort their visible rows locally.
+document.querySelectorAll('.table-wrap').forEach(wrap => {
+    const panel = wrap.closest('.panel');
+    if (panel?.querySelector('.pagination[data-sort-key]')) return;
+    const table = wrap.querySelector('table');
+    const body = table?.tBodies[0];
+    if (!body) return;
+    const cols = [...table.querySelectorAll('thead th')];
+    const label = document.createElement('label');
+    label.className = 'list-sort local-sort';
+    label.textContent = '정렬';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', '표 정렬');
+    const original = [...body.rows];
+    select.add(new Option('기본 정렬', ''));
+    cols.forEach((th, index) => {
+        if (['처리','편집','변경','차트','상세','작업','결과 입력','병상 배정'].includes(th.textContent.trim())) return;
+        select.add(new Option(th.textContent.trim() + ' 오름차순', index + ':1'));
+        select.add(new Option(th.textContent.trim() + ' 내림차순', index + ':-1'));
+    });
+    select.addEventListener('change', () => {
+        const [index, direction] = select.value.split(':').map(Number);
+        const rows = select.value ? [...original].sort((a,b) => {
+            const x = a.cells[index]?.textContent.trim() || '';
+            const y = b.cells[index]?.textContent.trim() || '';
+            return direction * x.localeCompare(y, 'ko', {numeric:true});
+        }) : original;
+        rows.forEach(row => body.append(row));
+    });
+    label.append(select);
+    wrap.before(label);
+});
