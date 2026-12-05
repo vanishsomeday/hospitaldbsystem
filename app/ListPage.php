@@ -4,6 +4,7 @@ declare(strict_types=1);
 final class ListPage
 {
     public bool $hasNext = false;
+    public bool $hasNextAfterNext = false;
 
     public function __construct(public readonly int $number = 1) {}
 
@@ -13,11 +14,9 @@ final class ListPage
             throw new InputError('목록 페이지 번호를 확인하세요.');
         }
         $offset = ($this->number - 1) * $size;
-        $rows = $db->all($orderedSql . ' OFFSET ' . $offset . ' ROWS FETCH NEXT ' . ($size + 1) . ' ROWS ONLY', $bind);
+        $rows = $db->all($orderedSql . ' OFFSET ' . $offset . ' ROWS FETCH NEXT ' . ($size * 2 + 1) . ' ROWS ONLY', $bind);
         $this->hasNext = count($rows) > $size;
-        if ($this->hasNext) {
-            array_pop($rows);
-        }
-        return $rows;
+        $this->hasNextAfterNext = count($rows) > $size * 2;
+        return array_slice($rows, 0, $size);
     }
 }
