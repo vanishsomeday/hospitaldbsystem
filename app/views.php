@@ -496,7 +496,8 @@ function wardsView(Hospital $hospital): void
     $waitingPage = listPage('waiting_page');
     $historyPage = listPage('history_page');
     ?>
-<section class="panel">
+<nav class="tabs workflow-tabs" aria-label="업무 메뉴"><button type="button" class="button secondary" data-workflow-tab="0" aria-pressed="true">병상 현황</button><button type="button" class="button secondary" data-workflow-tab="1" aria-pressed="false">입원 대기</button><button type="button" class="button secondary" data-workflow-tab="2" aria-pressed="false">입원 · 퇴원 내역</button></nav>
+<section class="panel workflow-panel" data-workflow-panel="0">
     <header class="panel-head"><h2>병상 현황</h2><?= linkButton('병실 · 병상 등록', 'master', ['section' => 'wards']) ?></header>
     <?php if (!$rooms): ?><p class="empty">등록된 병상이 없습니다.</p><?php endif ?>
     <div class="room-grid">
@@ -511,7 +512,7 @@ function wardsView(Hospital $hospital): void
         <?php endforeach ?></div></article>
     <?php endforeach ?></div>
 </section>
-<section class="panel">
+<section class="panel workflow-panel" data-workflow-panel="1">
     <header class="panel-head" id="waiting_page"><h2>입원 대기</h2></header>
     <?php table(['환자', '담당 의사', '병상 배정'], $hospital->visits('admissions', page: $waitingPage), function (array $row) use ($available): void {
         cells($row, ['PATIENT_NAME', 'DOC_NAME']);
@@ -528,7 +529,7 @@ function wardsView(Hospital $hospital): void
     }); ?>
     <?php pager('wards', 'waiting_page', '입원 대기', $waitingPage, ['history_page' => $historyPage->number]) ?>
 </section>
-<section class="panel">
+<section class="panel workflow-panel" data-workflow-panel="2">
     <header class="panel-head" id="history_page"><h2>입원 · 퇴원 내역</h2></header>
     <?php table(['환자', '병실', '병상', '입원 일시', '퇴원 일시', '사유', '처리'], $hospital->stays(page: $historyPage), function (array $row): void {
         cells($row, ['PATIENT_NAME', 'ROOM_NO', 'BED_NO', 'ADMIT_TIME', 'DISCHARGE_TIME', 'REASON']);
@@ -548,12 +549,13 @@ function billingView(Hospital $hospital): void
     $waitingPage = listPage('waiting_page');
     $historyPage = listPage('history_page');
     ?>
-<section class="panel">
+<nav class="tabs workflow-tabs" aria-label="업무 메뉴"><button type="button" class="button secondary" data-workflow-tab="0" aria-pressed="true">수납 대기</button><button type="button" class="button secondary" data-workflow-tab="1" aria-pressed="false">청구 · 수납 내역</button></nav>
+<section class="panel workflow-panel" data-workflow-panel="0">
     <header class="panel-head" id="waiting_page"><h2>수납 대기</h2></header>
     <?php visitTable($hospital, $hospital->visits('billing', page: $waitingPage), 'billing') ?>
     <?php pager('billing', 'waiting_page', '수납 대기', $waitingPage, ['history_page' => $historyPage->number]) ?>
 </section>
-<section class="panel">
+<section class="panel workflow-panel" data-workflow-panel="1">
     <header class="panel-head" id="history_page"><h2>청구 · 수납 내역</h2></header>
     <?php table(['환자', '총 청구금액', '환자 부담금', '수납 금액', '상태', '수납 일시', '상세'], $hospital->payments($historyPage), function (array $row): void {
         cells($row, ['PATIENT_NAME']);
@@ -644,17 +646,19 @@ function masterView(Hospital $hospital): void
 <?php endforeach ?></nav>
 <div class="even-cols">
 <?php if ($section === 'staff'): ?>
-    <section class="panel"><header class="panel-head"><h2>진료과</h2></header>
+    <section class="panel"><header class="panel-head"><h2>진료과</h2><button type="button" class="button" data-open-dialog="department-dialog">+ 진료과 등록</button></header>
         <?php table(['코드', '진료과명', '위치'], $data['departments'], fn(array $r) => cells($r, ['DEPT_ID', 'DEPT_NAME', 'LOCATION'])) ?>
+        <dialog class="registration-dialog" id="department-dialog" aria-labelledby="department-title"><header class="panel-head"><h2 id="department-title">진료과 등록</h2><button type="button" class="button secondary compact" data-close-registration>닫기</button></header>
         <?php masterForm('department', $section) ?>
         <?php input('name', '진료과명'); input('location', '위치'); ?>
-        <div class="form-end"><?= button('진료과 등록') ?></div></form>
+        <div class="form-end"><?= button('진료과 등록') ?></div></form></dialog>
     </section>
-    <section class="panel"><header class="panel-head"><h2>의사</h2></header>
+    <section class="panel"><header class="panel-head"><h2>의사</h2><button type="button" class="button" data-open-dialog="doctor-dialog">+ 의사 등록</button></header>
         <?php table(['성명', '진료과', '면허번호'], $data['doctors'], fn(array $r) => cells($r, ['DOC_NAME', 'DEPT_NAME', 'LICENSE_NO'])) ?>
+        <dialog class="registration-dialog" id="doctor-dialog" aria-labelledby="doctor-title"><header class="panel-head"><h2 id="doctor-title">의사 등록</h2><button type="button" class="button secondary compact" data-close-registration>닫기</button></header>
         <?php masterForm('doctor', $section) ?>
         <?php input('name', '의사명'); selectField('department', '진료과', options($data['departments'], 'DEPT_ID', 'DEPT_NAME')); input('license', '면허번호'); ?>
-        <div class="form-end"><?= button('의사 등록') ?></div></form>
+        <div class="form-end"><?= button('의사 등록') ?></div></form></dialog>
     </section>
 <?php elseif ($section === 'catalog'): ?>
     <section class="panel"><header class="panel-head"><h2>검사 항목</h2></header>
