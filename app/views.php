@@ -160,11 +160,15 @@ function linkButton(string $text, string $page, array $params = [], string $clas
 function listPage(string $key): ListPage
 {
     $number = filter_var($_GET[$key] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    return new ListPage($number === false ? 1 : $number);
+    return new ListPage($number === false ? 1 : $number, param($key . '_sort', 30));
 }
 
 function pager(string $route, string $key, string $label, ListPage $page, array $params = []): void
 {
+    foreach (['list_page', 'waiting_page', 'history_page'] as $sortKey) {
+        $sortValue = param($sortKey . '_sort', 30);
+        if ($sortValue !== '') $params[$sortKey . '_sort'] = $sortValue;
+    }
     $target = fn(int $number) => e(url($route, [$key => $number] + $params) . '#' . $key);
     $first = max(1, $page->number - ($page->hasNext ? 1 : 2));
     $last = $page->number + ($page->hasNext ? 1 : 0);
@@ -172,7 +176,7 @@ function pager(string $route, string $key, string $label, ListPage $page, array 
         $last = 3;
     }
     ?>
-    <nav class="pagination" aria-label="<?= e($label) ?> 페이지">
+    <nav class="pagination" aria-label="<?= e($label) ?> 페이지" data-sort-key="<?= e($key) ?>" data-sort-options="<?= e(json_encode($page->sortOptions, JSON_UNESCAPED_UNICODE)) ?>" data-sort-value="<?= e($page->sort) ?>">
         <?php if ($page->number > 1): ?><a class="button secondary compact" href="<?= $target($page->number - 1) ?>">이전</a><?php else: ?><span class="pagination-disabled" aria-disabled="true">이전</span><?php endif ?>
         <?php for ($n = $first; $n <= $last; $n++): ?>
             <?php if ($n === $page->number): ?><span class="pagination-current" aria-current="page"><?= e($n) ?></span><?php else: ?><a class="button secondary compact" href="<?= $target($n) ?>"><?= e($n) ?></a><?php endif ?>
@@ -257,7 +261,7 @@ function patientsView(Hospital $hospital): void
 {
     $query = param('q');
     $page = listPage('list_page');
-    $listParams = ['q' => $query, 'list_page' => $page->number];
+    $listParams = ['q' => $query, 'list_page' => $page->number, 'list_page_sort' => $page->sort];
     $id = param('patient', 50);
     $patient = $id === '' ? [] : ($hospital->patients('', $id)[0] ?? throw new InputError('환자를 찾을 수 없습니다.'));
     ?>
@@ -458,7 +462,8 @@ function labView(Hospital $hospital): void
     $waitingPage = listPage('waiting_page');
     $historyPage = listPage('history_page');
     ?>
-<section class="panel">
+<nav class="tabs workflow-tabs" aria-label="검사실 업무"><button type="button" class="button secondary" data-workflow-tab="0" aria-pressed="true">검사 대기열</button><button type="button" class="button secondary" data-workflow-tab="1" aria-pressed="false">검사 처리 내역</button></nav>
+<section class="panel workflow-panel" data-workflow-panel="0">
     <header class="panel-head" id="waiting_page"><h2>검사 대기열</h2></header>
     <?php table(['환자', '검사', '예약 일시', '결과 입력'], $hospital->tests(page: $waitingPage, waitingOnly: true), function (array $row): void {
         cells($row, ['PATIENT_NAME', 'TEST_NAME', 'RSV_TIME']);
@@ -469,7 +474,7 @@ function labView(Hospital $hospital): void
     }); ?>
     <?php pager('lab', 'waiting_page', '검사 대기열', $waitingPage, ['history_page' => $historyPage->number]) ?>
 </section>
-<section class="panel">
+<section class="panel workflow-panel" data-workflow-panel="1">
     <header class="panel-head" id="history_page"><h2>검사 처리 내역</h2></header>
     <?php table(['환자', '검사', '상태', '실시 일시', '결과', '차트'], $hospital->tests(page: $historyPage, waitingOnly: false), function (array $row): void {
         cells($row, ['PATIENT_NAME', 'TEST_NAME']);
@@ -485,10 +490,12 @@ function labView(Hospital $hospital): void
 function wardsView(Hospital $hospital): void
 {
     $rooms = [];
+    $floors = [];
     $available = [];
     foreach ($hospital->beds() as $bed) {
         $room = $bed['FLOOR'] . '층 / ' . $bed['ROOM_NO'] . '호';
         $rooms[$room][] = $bed;
+        $floors[(string)$bed['FLOOR']] = true;
         if ($hospital->bedOpen($bed)) {
             $available[$bed['BED_ID']] = $room . ' / ' . $bed['BED_NO'] . '번 병상';
         }
@@ -500,9 +507,10 @@ function wardsView(Hospital $hospital): void
 <section class="panel workflow-panel" data-workflow-panel="0">
     <header class="panel-head"><h2>병상 현황</h2><?= linkButton('병실 · 병상 등록', 'master', ['section' => 'wards']) ?></header>
     <?php if (!$rooms): ?><p class="empty">등록된 병상이 없습니다.</p><?php endif ?>
+    <nav class="tabs floor-tabs" aria-label="층별 병상"><button type="button" class="button secondary" data-floor-filter="all" aria-pressed="true">전체 층</button><?php foreach (array_keys($floors) as $floor): ?><button type="button" class="button secondary" data-floor-filter="<?= e($floor) ?>" aria-pressed="false"><?= e($floor) ?>층</button><?php endforeach ?></nav>
     <div class="room-grid">
     <?php foreach ($rooms as $room => $beds): ?>
-        <article class="room"><h3><?= e($room) ?></h3><div class="beds">
+        <article class="room" data-room-floor="<?= e($beds[0]['FLOOR']) ?>"><h3><?= e($room) ?></h3><div class="beds">
         <?php foreach ($beds as $bed):
             $state = $bed['ADMIT_ID'] !== null ? '재원 중' : ($hospital->bedOpen($bed) ? '사용 가능' : '운영 중지'); ?>
             <div class="bed <?= $bed['ADMIT_ID'] !== null ? 'occupied' : ($hospital->bedOpen($bed) ? 'available' : 'closed') ?>">
