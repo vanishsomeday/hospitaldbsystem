@@ -2,7 +2,7 @@
     color-scheme: light;
     font-family: "Apple SD Gothic Neo", "Malgun Gothic", Inter, system-ui, sans-serif;
     color: #1a2640;
-    background: #f4f6fa;
+    background: #e7eef6;
     --ink: #1a2640;
     --muted: #526079;
     --line: #dce4ee;
@@ -140,14 +140,14 @@ legend { font-weight: 700; font-size: .86rem; }
 
 /* Keep reception controls visible while reviewing the request list. */
 .main-reception { min-width: 0; }
-.reception-sticky { position: sticky; top: 0; z-index: 10; background: #f4f6fa; padding: .5rem 0; }
+.reception-sticky { position: sticky; top: 0; z-index: 10; background: #e7eef6; padding: .5rem 0; }
 .reception-sticky > .panel { margin-bottom: .5rem; }
 .reception-sticky > .panel:last-child { margin-bottom: 0; }
 .reception-search .toolbar { margin-bottom: 0; }
 .reception-results { margin-top: .5rem; }
 .main-reception #list_page { scroll-margin-top: 1rem; }
 @media (min-width: 681px) {
-    .main-reception .page-header { position: sticky; top: 0; z-index: 11; background: #f4f6fa; min-height: 64px; margin-bottom: .5rem; padding: .5rem 0; }
+    .main-reception .page-header { position: sticky; top: 0; z-index: 11; background: #e7eef6; min-height: 64px; margin-bottom: .5rem; padding: .5rem 0; }
     .main-reception .reception-sticky { top: 64px; max-height: 55vh; overflow: auto; overscroll-behavior: contain; }
     .main-reception #list_page { scroll-margin-top: 64px; }
 }
@@ -181,4 +181,25 @@ legend { font-weight: 700; font-size: .86rem; }
 @media (max-width: 1023px), (max-height: 599px) {
     .patient-list:has(> .pagination) { max-height: 75vh; }
     .panel:has(> .pagination) { max-height: 70vh; }
+}
+
+/* Distinct workspace surfaces and workflow navigation. */
+:root { --line: #c6d4e3; }
+.panel, .stat { border-color: var(--line); box-shadow: 0 1px 3px #11233e0d; }
+.workflow-tabs { flex: 0 0 auto; }
+.workflow-tabs button[aria-pressed="true"] { background: var(--primary); color: #fff; border-color: var(--primary); }
+.workflow-panel[hidden] { display: none !important; }
+.registration-dialog { width: min(480px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 1.5rem; color: var(--ink); background: #fff; }
+.registration-dialog::backdrop { background: #11233e66; }
+.registration-dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) and (min-height: 600px) {
+    .shell:has(.main-billing), .shell:has(.main-wards), .shell:has(.main-master) { height: 100dvh; min-height: 0; overflow: hidden; }
+    .main-billing, .main-wards, .main-master { height: 100%; min-height: 0; min-width: 0; max-width: none; display: flex; flex-direction: column; padding: 1.25rem clamp(1rem, 2vw, 2rem); overflow: hidden; }
+    .main-billing > .page-header, .main-wards > .page-header, .main-master > .page-header, .main-master > .tabs { flex: 0 0 auto; }
+    .main-billing > .workflow-panel, .main-wards > .workflow-panel { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: 0; overflow: auto; }
+    .main-master > .even-cols { flex: 1 1 auto; min-height: 0; align-items: stretch; }
+    .main-master > .even-cols > .panel { min-height: 0; margin-bottom: 0; display: flex; flex-direction: column; overflow: auto; }
+    .main-master > .even-cols > .panel > .panel-head, .main-master > .even-cols > .panel > form { flex: 0 0 auto; }
+    .main-master > .even-cols > .panel > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .main-master .table-wrap th { position: sticky; top: 0; z-index: 1; }
 }
