@@ -156,3 +156,29 @@ legend { font-weight: 700; font-size: .86rem; }
     .main-reception .reception-sticky { top: 0; max-height: 55vh; overflow: auto; overscroll-behavior: contain; }
     .main-reception #list_page { scroll-margin-top: 0; }
 }
+
+/* List workspaces: only rows scroll; controls and pager remain visible. */
+.pagination { flex: 0 0 auto; gap: .35rem; flex-wrap: wrap; padding: .65rem 0 0; border-top: 1px solid var(--line); background: #fff; }
+.pagination a, .pagination-current, .pagination-disabled { min-width: 2rem; min-height: 2rem; display: inline-flex; align-items: center; justify-content: center; padding: .3rem .5rem; border-radius: 5px; font-size: .8rem; }
+.pagination-current { background: var(--primary); color: #fff; font-weight: 700; border: 1px solid var(--primary); }
+.pagination-disabled { color: var(--muted); opacity: .55; }
+.panel:has(> .pagination) { display: flex; flex-direction: column; min-height: 0; max-height: min(75vh, 850px); }
+.panel:has(> .pagination) > :not(.table-wrap) { flex-shrink: 0; }
+.panel:has(> .pagination) > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.panel:has(> .pagination) > .table-wrap th { position: sticky; top: 0; z-index: 1; }
+@media (min-width: 1024px) and (min-height: 600px) {
+    .shell:has(.main-patients), .shell:has(.main-reception), .shell:has(.main-clinic) { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+    .main-patients, .main-reception, .main-clinic { height: 100%; min-height: 0; min-width: 0; max-width: none; display: flex; flex-direction: column; padding: 1.25rem clamp(1rem, 2vw, 2rem); overflow: hidden; }
+    .main-patients > .page-header, .main-reception > .page-header, .main-clinic > .page-header { flex: 0 0 auto; position: static; min-height: 0; margin-bottom: 1rem; }
+    .main-patients > .notice, .main-reception > .notice, .main-clinic > .notice { flex: 0 0 auto; }
+    .patient-workspace { flex: 1 1 auto; min-height: 0; align-items: start; }
+    .patient-workspace > .panel { position: static; max-height: 100%; margin-bottom: 0; }
+    .patient-workspace > .patient-list { height: 100%; overflow: hidden; }
+    .patient-workspace > .patient-inspector { overflow: auto; }
+    .main-reception .reception-sticky { flex: 0 0 auto; position: static; max-height: 48vh; padding-top: 0; }
+    .main-reception .reception-results, .main-clinic > .panel:has(> .pagination) { flex: 1 1 auto; max-height: none; min-height: 0; margin-bottom: 0; overflow: hidden; }
+}
+@media (max-width: 1023px), (max-height: 599px) {
+    .patient-list:has(> .pagination) { max-height: 75vh; }
+    .panel:has(> .pagination) { max-height: 70vh; }
+}
