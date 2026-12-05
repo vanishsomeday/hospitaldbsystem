@@ -6,7 +6,15 @@ final class ListPage
     public bool $hasNext = false;
     public bool $hasNextAfterNext = false;
 
-    public function __construct(public readonly int $number = 1) {}
+    public array $sortOptions = [];
+
+    public function __construct(public readonly int $number = 1, public readonly string $sort = '') {}
+
+    public function order(string $default, array $options, string $tie): string
+    {
+        $this->sortOptions = array_map(fn(array $option) => $option[0], $options);
+        return isset($options[$this->sort]) ? $options[$this->sort][1] . ', ' . $tie : $default;
+    }
 
     public function fetch(Oracle $db, string $orderedSql, array $bind = [], int $size = 150): array
     {
