@@ -258,18 +258,18 @@ function patientsView(Hospital $hospital): void
     $id = param('patient', 50);
     $patient = $id === '' ? [] : ($hospital->patients('', $id)[0] ?? throw new InputError('환자를 찾을 수 없습니다.'));
     ?>
-<div class="two-cols">
-<section class="panel">
+<div class="two-cols patient-workspace<?= $patient ? ' has-patient' : '' ?>">
+<section class="panel patient-list">
     <header class="panel-head" id="list_page"><h2>환자 목록</h2><?php if ($id !== '') echo linkButton('신규 환자', 'patients', $listParams); ?></header>
     <?php searchForm('patients', $query, '성명 · 전화번호 · 환자 ID') ?>
     <?php table(['환자 ID', '성명', '생년월일', '전화번호', '편집'], $hospital->patients($query, page: $page), function (array $row) use ($listParams): void {
         cells($row, ['PATIENT_ID', 'PATIENT_NAME', 'DOB', 'PHONE']);
-        echo '<td>' . linkButton('열기', 'patients', ['patient' => $row['PATIENT_ID']] + $listParams, 'button secondary compact') . '</td>';
+        echo '<td>' . linkButton('열기', 'patients', ['patient' => $row['PATIENT_ID']] + $listParams, 'button secondary compact patient-open') . '</td>';
     }); ?>
     <?php pager('patients', 'list_page', '환자 목록', $page, ['q' => $query, 'patient' => $id]) ?>
 </section>
-<section class="panel">
-    <header class="panel-head"><h2><?= $patient ? '환자 정보 수정' : '신규 환자 등록' ?></h2></header>
+<section class="panel patient-inspector" id="patient-inspector">
+    <header class="panel-head"><h2><?= $patient ? '환자 정보 수정' : '신규 환자 등록' ?></h2><?php if ($patient) echo linkButton('닫기', 'patients', $listParams, 'button secondary compact patient-close'); ?></header>
     <?php form('patients', 'patient_save', ['id' => $patient['PATIENT_ID'] ?? ''], 'stack') ?>
     <?php input('name', '성명', 'text', $patient['PATIENT_NAME'] ?? '', true, 'maxlength="100"') ?>
     <?php input('birth', '생년월일', 'date', $patient['DOB'] ?? '') ?>
