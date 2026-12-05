@@ -123,3 +123,17 @@ legend { font-weight: 700; font-size: .86rem; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panel { padding: .8rem; }
 }
+
+/* Patient workspace: independent viewport-height panels. */
+.patient-workspace { align-items: start; }
+.patient-workspace > .panel { min-width: 0; }
+@media (min-width: 1024px) and (min-height: 600px) {
+    .patient-workspace { grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); }
+    .patient-workspace > .panel { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; }
+    .patient-workspace .patient-inspector { z-index: 2; }
+}
+@media (max-width: 1023px), (max-height: 599px) {
+    .patient-workspace { grid-template-columns: minmax(0, 1fr); }
+    .patient-workspace.has-patient .patient-inspector { position: fixed; top: 0; right: 0; bottom: 0; width: min(100%, 540px); margin: 0; overflow: auto; overscroll-behavior: contain; z-index: 20; border-radius: 0; box-shadow: -8px 0 24px #11233e33; }
+}
+.patient-inspector .panel-head { position: sticky; top: 0; background: #fff; z-index: 1; padding-bottom: .5rem; }
