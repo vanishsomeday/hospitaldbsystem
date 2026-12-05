@@ -166,12 +166,14 @@ function listPage(string $key): ListPage
 function pager(string $route, string $key, string $label, ListPage $page, array $params = []): void
 {
     $target = fn(int $number) => e(url($route, [$key => $number] + $params) . '#' . $key);
-    $first = max(1, $page->number - 2);
+    $first = max(1, $page->number - ($page->hasNext ? 1 : 2));
     $last = $page->number + ($page->hasNext ? 1 : 0);
+    if ($page->number === 1 && $page->hasNextAfterNext) {
+        $last = 3;
+    }
     ?>
     <nav class="pagination" aria-label="<?= e($label) ?> 페이지">
         <?php if ($page->number > 1): ?><a class="button secondary compact" href="<?= $target($page->number - 1) ?>">이전</a><?php else: ?><span class="pagination-disabled" aria-disabled="true">이전</span><?php endif ?>
-        <?php if ($first > 1): ?><a class="button secondary compact" href="<?= $target(1) ?>">1</a><?php if ($first > 2): ?><span>…</span><?php endif ?><?php endif ?>
         <?php for ($n = $first; $n <= $last; $n++): ?>
             <?php if ($n === $page->number): ?><span class="pagination-current" aria-current="page"><?= e($n) ?></span><?php else: ?><a class="button secondary compact" href="<?= $target($n) ?>"><?= e($n) ?></a><?php endif ?>
         <?php endfor ?>
