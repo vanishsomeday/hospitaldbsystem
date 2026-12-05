@@ -203,3 +203,19 @@ legend { font-weight: 700; font-size: .86rem; }
     .main-master > .even-cols > .panel > .table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
     .main-master .table-wrap th { position: sticky; top: 0; z-index: 1; }
 }
+
+.floor-tabs { flex: 0 0 auto; }
+.floor-tabs button[aria-pressed="true"] { background: var(--primary); color: white; border-color: var(--primary); }
+.room[hidden] { display: none !important; }
+.list-sort { display: inline-flex; align-items: center; gap: .5rem; font-size: .84rem; color: var(--muted); font-weight: 700; }
+.list-sort select { width: auto; max-width: 100%; min-width: 9rem; }
+.local-sort { margin-bottom: .65rem; }
+@media (min-width: 1024px) and (min-height: 600px) {
+    .shell:has(.main-lab) { height: 100dvh; min-height: 0; overflow: hidden; }
+    .main-lab { height: 100%; min-height: 0; min-width: 0; max-width: none; display: flex; flex-direction: column; padding: 1.25rem clamp(1rem, 2vw, 2rem); overflow: hidden; }
+    .main-lab > .page-header, .main-lab > .notice { flex: 0 0 auto; }
+    .main-lab > .workflow-panel { flex: 1 1 auto; min-height: 0; max-height: none; margin-bottom: 0; overflow: hidden; }
+    .main-wards > .workflow-panel[data-workflow-panel="0"] { display: flex; flex-direction: column; overflow: hidden; }
+    .main-wards > .workflow-panel[data-workflow-panel="0"] > .panel-head { flex: 0 0 auto; }
+    .main-wards .room-grid { flex: 1 1 auto; min-height: 0; overflow: auto; align-content: start; }
+}
