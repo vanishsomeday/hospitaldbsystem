@@ -15,184 +15,161 @@ BEGIN
 END;
 /
 
-CREATE TABLE patients (
-    patient_id      VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_patients PRIMARY KEY,
-    patient_name    VARCHAR2(100 CHAR) NOT NULL,
-    birth_date      DATE NOT NULL,
-    phone           VARCHAR2(30 CHAR) NOT NULL,
-    medical_history VARCHAR2(1000 CHAR)
+CREATE TABLE DEPARTMENTS (
+    DEPT_ID     VARCHAR2(20 CHAR)  NOT NULL,
+    DEPT_NAME   VARCHAR2(100 CHAR) NOT NULL,
+    LOCATION    VARCHAR2(200 CHAR),
+    CONSTRAINT PK_DEPARTMENTS PRIMARY KEY (DEPT_ID)
 );
 
-CREATE TABLE departments (
-    dept_id   VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_departments PRIMARY KEY,
-    dept_name VARCHAR2(100 CHAR) NOT NULL,
-    location  VARCHAR2(100 CHAR) NOT NULL
+CREATE TABLE PATIENTS (
+    PATIENT_ID      VARCHAR2(20 CHAR)   NOT NULL,
+    PATIENT_NAME    VARCHAR2(50 CHAR)   NOT NULL,
+    BIRTH_DATE      DATE,
+    GENDER          VARCHAR2(10 CHAR),
+    PHONE           VARCHAR2(50 CHAR),
+    MEDICAL_HISTORY VARCHAR2(2000 CHAR),
+    CONSTRAINT PK_PATIENTS PRIMARY KEY (PATIENT_ID)
 );
 
-CREATE TABLE doctors (
-    doctor_id  VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_doctors PRIMARY KEY,
-    dept_id    VARCHAR2(20 CHAR) NOT NULL REFERENCES departments (dept_id),
-    doc_name   VARCHAR2(100 CHAR) NOT NULL,
-    license_no VARCHAR2(50 CHAR) NOT NULL CONSTRAINT uq_hosp_license UNIQUE
+CREATE TABLE MEDICINES (
+    MED_ID      VARCHAR2(20 CHAR)  NOT NULL,
+    MED_NAME    VARCHAR2(200 CHAR) NOT NULL,
+    DOSAGE      VARCHAR2(100 CHAR),
+    FORM        VARCHAR2(100 CHAR),
+    UNIT_PRICE  NUMBER DEFAULT 0,
+    CONSTRAINT PK_MEDICINES PRIMARY KEY (MED_ID),
+    CONSTRAINT CK_MED_PRICE CHECK (UNIT_PRICE >= 0)
 );
 
-CREATE TABLE appointments (
-    reception_id VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_appointments PRIMARY KEY,
-    patient_id   VARCHAR2(20 CHAR) NOT NULL REFERENCES patients (patient_id),
-    doctor_id    VARCHAR2(20 CHAR) NOT NULL REFERENCES doctors (doctor_id),
-    recept_dt    DATE,
-    appt_dt      DATE NOT NULL,
-    status       VARCHAR2(20 CHAR) NOT NULL,
-    appt_type    VARCHAR2(20 CHAR) NOT NULL,
-    CONSTRAINT ck_hosp_appt_status CHECK (status IN (
-        '예약완료','대기중','진료중','검사대기','검사완료','진료완료',
-        '입원대기','입원중','퇴원수납대기','수납완료','예약취소')),
-    CONSTRAINT ck_hosp_appt_type CHECK (appt_type IN ('일반진료','당일접수'))
+CREATE TABLE TEST_ITEMS (
+    TEST_CODE   VARCHAR2(20 CHAR)  NOT NULL,
+    TEST_NAME   VARCHAR2(200 CHAR) NOT NULL,
+    BASE_PRICE  NUMBER DEFAULT 0,
+    CONSTRAINT PK_TEST_ITEMS PRIMARY KEY (TEST_CODE),
+    CONSTRAINT CK_TEST_PRICE CHECK (BASE_PRICE >= 0)
 );
 
-CREATE TABLE medical_records (
-    record_id    VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_medical_records PRIMARY KEY,
-    reception_id VARCHAR2(20 CHAR) NOT NULL REFERENCES appointments (reception_id),
-    treatment_dt DATE NOT NULL,
-    symptom      VARCHAR2(1000 CHAR),
-    diagnosis    VARCHAR2(1000 CHAR),
-    CONSTRAINT uq_hosp_record_visit UNIQUE (reception_id)
+CREATE TABLE ROOMS (
+    ROOM_ID     VARCHAR2(20 CHAR) NOT NULL,
+    ROOM_NO     VARCHAR2(50 CHAR) NOT NULL,
+    FLOOR       NUMBER,
+    STATUS      VARCHAR2(50 CHAR),
+    DAILY_RATE  NUMBER DEFAULT 0,
+    CONSTRAINT PK_ROOMS PRIMARY KEY (ROOM_ID),
+    CONSTRAINT UQ_ROOM_NO UNIQUE (ROOM_NO),
+    CONSTRAINT CK_ROOM_RATE CHECK (DAILY_RATE >= 0)
 );
 
-CREATE TABLE test_items (
-    test_code  VARCHAR2(30 CHAR) CONSTRAINT pk_hosp_test_items PRIMARY KEY,
-    test_name  VARCHAR2(100 CHAR) NOT NULL,
-    base_price NUMBER(12,2) NOT NULL CHECK (base_price >= 0)
+CREATE TABLE DOCTORS (
+    DOCTOR_ID   VARCHAR2(20 CHAR)  NOT NULL,
+    DEPT_ID     VARCHAR2(20 CHAR)  NOT NULL,
+    DOC_NAME    VARCHAR2(50 CHAR)  NOT NULL,
+    LICENSE_NO  VARCHAR2(100 CHAR) NOT NULL,
+    CONSTRAINT PK_DOCTORS PRIMARY KEY (DOCTOR_ID),
+    CONSTRAINT FK_DOC_DEPT FOREIGN KEY (DEPT_ID) REFERENCES DEPARTMENTS(DEPT_ID),
+    CONSTRAINT UQ_LICENSE_NO UNIQUE (LICENSE_NO)
 );
 
-CREATE TABLE test_records (
-    test_id    VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_test_records PRIMARY KEY,
-    record_id  VARCHAR2(20 CHAR) NOT NULL REFERENCES medical_records (record_id),
-    test_code  VARCHAR2(30 CHAR) NOT NULL REFERENCES test_items (test_code),
-    rsv_dt     DATE NOT NULL,
-    exec_dt    DATE,
-    status     VARCHAR2(20 CHAR) NOT NULL,
-    result_val VARCHAR2(1000 CHAR),
-    CONSTRAINT ck_hosp_test_status CHECK (status IN ('검사대기','검사완료','검사취소')),
-    CONSTRAINT ck_hosp_test_result CHECK (status <> '검사완료' OR (exec_dt IS NOT NULL AND result_val IS NOT NULL))
+CREATE TABLE BEDS (
+    BED_ID      VARCHAR2(20 CHAR) NOT NULL,
+    ROOM_ID     VARCHAR2(20 CHAR) NOT NULL,
+    BED_NO      VARCHAR2(50 CHAR) NOT NULL,
+    STATUS      VARCHAR2(50 CHAR),
+    CONSTRAINT PK_BEDS PRIMARY KEY (BED_ID),
+    CONSTRAINT FK_BED_ROOM FOREIGN KEY (ROOM_ID) REFERENCES ROOMS(ROOM_ID),
+    CONSTRAINT UQ_BED_ROOM_NO UNIQUE (ROOM_ID, BED_NO)
 );
 
-CREATE TABLE medicines (
-    med_id      VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_medicines PRIMARY KEY,
-    med_name    VARCHAR2(100 CHAR) NOT NULL,
-    strength    VARCHAR2(60 CHAR) NOT NULL,
-    dosage_form VARCHAR2(60 CHAR) NOT NULL
+CREATE TABLE APPOINTMENTS (
+    RECEPTION_ID VARCHAR2(20 CHAR) NOT NULL,
+    PATIENT_ID   VARCHAR2(20 CHAR) NOT NULL,
+    DOCTOR_ID    VARCHAR2(20 CHAR) NOT NULL,
+    RECEPT_DT    DATE DEFAULT SYSDATE,
+    APPT_DT      DATE,
+    STATUS       VARCHAR2(50 CHAR),
+    APPT_TYPE    VARCHAR2(50 CHAR),
+    CONSTRAINT PK_APPOINTMENTS PRIMARY KEY (RECEPTION_ID),
+    CONSTRAINT FK_APPT_PATIENT FOREIGN KEY (PATIENT_ID) REFERENCES PATIENTS(PATIENT_ID),
+    CONSTRAINT FK_APPT_DOCTOR FOREIGN KEY (DOCTOR_ID) REFERENCES DOCTORS(DOCTOR_ID)
 );
 
-CREATE TABLE prescriptions (
-    pres_id     VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_prescriptions PRIMARY KEY,
-    record_id   VARCHAR2(20 CHAR) NOT NULL REFERENCES medical_records (record_id),
-    med_id      VARCHAR2(20 CHAR) NOT NULL REFERENCES medicines (med_id),
-    dose_amount NUMBER(9,3) NOT NULL CHECK (dose_amount > 0),
-    daily_count NUMBER NOT NULL CHECK (daily_count BETWEEN 1 AND 999 AND daily_count = TRUNC(daily_count)),
-    total_days  NUMBER NOT NULL CHECK (total_days BETWEEN 1 AND 99999 AND total_days = TRUNC(total_days)),
-    CONSTRAINT uq_hosp_rx_record_med UNIQUE (record_id, med_id)
+CREATE TABLE MEDICAL_RECORDS (
+    RECORD_ID    VARCHAR2(20 CHAR)   NOT NULL,
+    RECEPTION_ID VARCHAR2(20 CHAR)   NOT NULL,
+    TREATMENT_DT DATE DEFAULT SYSDATE,
+    SYMPTOM      VARCHAR2(2000 CHAR),
+    DIAGNOSIS    VARCHAR2(2000 CHAR),
+    CONSTRAINT PK_MEDICAL_RECORDS PRIMARY KEY (RECORD_ID),
+    CONSTRAINT FK_RECORD_APPT FOREIGN KEY (RECEPTION_ID) REFERENCES APPOINTMENTS(RECEPTION_ID),
+    CONSTRAINT UQ_RECORD_RECEPTION UNIQUE (RECEPTION_ID)
 );
 
-CREATE TABLE rooms (
-    room_id VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_rooms PRIMARY KEY,
-    room_no VARCHAR2(20 CHAR) NOT NULL CONSTRAINT uq_hosp_room_number UNIQUE,
-    floor   NUMBER(2) NOT NULL,
-    status  VARCHAR2(20 CHAR) DEFAULT '운영' NOT NULL CHECK (status IN ('운영','운영중지'))
+CREATE TABLE PAYMENTS (
+    PAY_ID       VARCHAR2(20 CHAR) NOT NULL,
+    RECEPTION_ID VARCHAR2(20 CHAR) NOT NULL,
+    TOTAL_AMT    NUMBER DEFAULT 0,
+    PATIENT_AMT  NUMBER DEFAULT 0,
+    PAID_AMT     NUMBER DEFAULT 0,
+    STATUS       VARCHAR2(50 CHAR),
+    PAY_METHOD   VARCHAR2(50 CHAR),
+    PAY_DT       DATE,
+    CONSTRAINT PK_PAYMENTS PRIMARY KEY (PAY_ID),
+    CONSTRAINT FK_PAY_APPT FOREIGN KEY (RECEPTION_ID) REFERENCES APPOINTMENTS(RECEPTION_ID),
+    CONSTRAINT UQ_PAY_RECEPTION UNIQUE (RECEPTION_ID),
+    CONSTRAINT CK_PAY_AMOUNTS CHECK (
+        TOTAL_AMT >= 0 AND PATIENT_AMT >= 0 AND PAID_AMT >= 0
+        AND PAID_AMT <= PATIENT_AMT AND PATIENT_AMT <= TOTAL_AMT
+    )
 );
 
-CREATE TABLE beds (
-    bed_id  VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_beds PRIMARY KEY,
-    room_id VARCHAR2(20 CHAR) NOT NULL REFERENCES rooms (room_id),
-    bed_no  VARCHAR2(20 CHAR) NOT NULL,
-    status  VARCHAR2(20 CHAR) DEFAULT '운영' NOT NULL CHECK (status IN ('운영','운영중지')),
-    CONSTRAINT uq_hosp_room_bed UNIQUE (room_id, bed_no)
+CREATE TABLE TEST_RECORDS (
+    TEST_ID      VARCHAR2(20 CHAR)   NOT NULL,
+    RECORD_ID    VARCHAR2(20 CHAR)   NOT NULL,
+    TEST_CODE    VARCHAR2(20 CHAR)   NOT NULL,
+    RSV_DT       DATE,
+    EXEC_DT      DATE,
+    STATUS       VARCHAR2(50 CHAR),
+    RESULT_VAL   VARCHAR2(4000 CHAR),
+    CONSTRAINT PK_TEST_RECORDS PRIMARY KEY (TEST_ID),
+    CONSTRAINT FK_TEST_RECORD FOREIGN KEY (RECORD_ID) REFERENCES MEDICAL_RECORDS(RECORD_ID),
+    CONSTRAINT FK_TEST_CODE FOREIGN KEY (TEST_CODE) REFERENCES TEST_ITEMS(TEST_CODE),
+    CONSTRAINT CK_TEST_COMPLETE CHECK (
+        STATUS NOT IN ('검사완료', '결과완료')
+        OR (EXEC_DT IS NOT NULL AND RESULT_VAL IS NOT NULL)
+    )
 );
 
-CREATE TABLE admissions (
-    admit_id     VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_admissions PRIMARY KEY,
-    record_id    VARCHAR2(20 CHAR) NOT NULL REFERENCES medical_records (record_id),
-    bed_id       VARCHAR2(20 CHAR) NOT NULL REFERENCES beds (bed_id),
-    admit_dt     DATE NOT NULL,
-    discharge_dt DATE,
-    reason       VARCHAR2(1000 CHAR) NOT NULL,
-    CONSTRAINT uq_hosp_admission_record UNIQUE (record_id),
-    CONSTRAINT ck_hosp_stay_dates CHECK (discharge_dt IS NULL OR discharge_dt >= admit_dt)
+CREATE TABLE PRESCRIPTIONS (
+    PRES_ID      VARCHAR2(20 CHAR) NOT NULL,
+    RECORD_ID    VARCHAR2(20 CHAR) NOT NULL,
+    MED_ID       VARCHAR2(20 CHAR) NOT NULL,
+    DOSE_AMOUNT  NUMBER,
+    DAILY_COUNT  NUMBER,
+    TOTAL_DAYS   NUMBER,
+    CONSTRAINT PK_PRESCRIPTIONS PRIMARY KEY (PRES_ID),
+    CONSTRAINT FK_PRES_RECORD FOREIGN KEY (RECORD_ID) REFERENCES MEDICAL_RECORDS(RECORD_ID),
+    CONSTRAINT FK_PRES_MED FOREIGN KEY (MED_ID) REFERENCES MEDICINES(MED_ID),
+    CONSTRAINT UQ_PRES_REC_MED UNIQUE (RECORD_ID, MED_ID),
+    CONSTRAINT CK_PRES_DOSAGE CHECK (DOSE_AMOUNT > 0 AND DAILY_COUNT > 0 AND TOTAL_DAYS > 0)
 );
 
-CREATE TABLE payments (
-    pay_id       VARCHAR2(20 CHAR) CONSTRAINT pk_hosp_payments PRIMARY KEY,
-    reception_id VARCHAR2(20 CHAR) NOT NULL REFERENCES appointments (reception_id),
-    total_amt    NUMBER(12,2) NOT NULL,
-    patient_amt  NUMBER(12,2) NOT NULL,
-    paid_amt     NUMBER(12,2) DEFAULT 0 NOT NULL,
-    status       VARCHAR2(20 CHAR) NOT NULL,
-    pay_method   VARCHAR2(20 CHAR) CHECK (pay_method IN ('신용카드','현금','계좌이체')),
-    pay_dt       DATE,
-    CONSTRAINT uq_hosp_payment_visit UNIQUE (reception_id),
-    CONSTRAINT ck_hosp_payment_amounts CHECK (paid_amt >= 0 AND paid_amt <= patient_amt AND patient_amt <= total_amt),
-    CONSTRAINT ck_hosp_payment_status CHECK (
-        (status = '미수납' AND paid_amt = 0 AND patient_amt > 0)
-        OR (status = '부분수납' AND paid_amt > 0 AND paid_amt < patient_amt)
-        OR (status = '결제완료' AND paid_amt = patient_amt)),
-    CONSTRAINT ck_hosp_payment_method CHECK (paid_amt = 0 OR (pay_method IS NOT NULL AND pay_dt IS NOT NULL))
+CREATE TABLE ADMISSIONS (
+    ADMIT_ID     VARCHAR2(20 CHAR)   NOT NULL,
+    RECORD_ID    VARCHAR2(20 CHAR)   NOT NULL,
+    BED_ID       VARCHAR2(20 CHAR)   NOT NULL,
+    ADMIT_DT     DATE DEFAULT SYSDATE,
+    DISCHARGE_DT DATE,
+    REASON       VARCHAR2(2000 CHAR),
+    CONSTRAINT PK_ADMISSIONS PRIMARY KEY (ADMIT_ID),
+    CONSTRAINT FK_ADMIT_RECORD FOREIGN KEY (RECORD_ID) REFERENCES MEDICAL_RECORDS(RECORD_ID),
+    CONSTRAINT FK_ADMIT_BED FOREIGN KEY (BED_ID) REFERENCES BEDS(BED_ID),
+    CONSTRAINT UQ_ADMIT_RECORD UNIQUE (RECORD_ID),
+    CONSTRAINT CK_ADMIT_DATES CHECK (DISCHARGE_DT IS NULL OR DISCHARGE_DT >= ADMIT_DT)
 );
 
-CREATE INDEX ix_hosp_doctor_dept ON doctors (dept_id);
-CREATE INDEX ix_hosp_appt_doctor_dt ON appointments (doctor_id, appt_dt);
-CREATE INDEX ix_hosp_appt_patient ON appointments (patient_id);
-CREATE INDEX ix_hosp_tests_record ON test_records (record_id);
-CREATE INDEX ix_hosp_tests_code ON test_records (test_code);
-CREATE INDEX ix_hosp_rx_med ON prescriptions (med_id);
-CREATE INDEX ix_hosp_stay_bed ON admissions (bed_id, admit_dt, discharge_dt);
-
-CREATE UNIQUE INDEX uq_hosp_open_stay_bed ON admissions (
-    CASE WHEN discharge_dt IS NULL THEN bed_id END
+CREATE UNIQUE INDEX UQ_ADMIT_ACTIVE_BED ON ADMISSIONS (
+    CASE WHEN DISCHARGE_DT IS NULL THEN BED_ID END
 );
-
--- 같은 병상에서 [입원, 퇴원) 기간이 겹치면 차단.
--- 복합 트리거는 문장 실행 뒤 ADMISSIONS를 조회해 mutating table 오류를 피한다.
-CREATE OR REPLACE TRIGGER trg_hosp_bed_overlap
-FOR INSERT OR UPDATE OF bed_id, admit_dt, discharge_dt ON admissions
-COMPOUND TRIGGER
-    changed_beds SYS.ODCIVARCHAR2LIST := SYS.ODCIVARCHAR2LIST();
-
-    AFTER EACH ROW IS
-    BEGIN
-        changed_beds.EXTEND;
-        changed_beds(changed_beds.COUNT) := :NEW.bed_id;
-    END AFTER EACH ROW;
-
-    AFTER STATEMENT IS
-        locked_bed beds.bed_id%TYPE;
-        overlap_count PLS_INTEGER;
-    BEGIN
-        FOR target IN (SELECT DISTINCT COLUMN_VALUE AS bed_id FROM TABLE(changed_beds) ORDER BY bed_id) LOOP
-            SELECT bed_id INTO locked_bed FROM beds WHERE bed_id = target.bed_id FOR UPDATE;
-            SELECT COUNT(*) INTO overlap_count
-            FROM admissions a JOIN admissions b ON a.bed_id = b.bed_id AND a.admit_id < b.admit_id
-            WHERE a.bed_id = locked_bed
-              AND (a.discharge_dt IS NULL OR a.admit_dt < a.discharge_dt)
-              AND (b.discharge_dt IS NULL OR b.admit_dt < b.discharge_dt)
-              AND (b.discharge_dt IS NULL OR a.admit_dt < b.discharge_dt)
-              AND (a.discharge_dt IS NULL OR b.admit_dt < a.discharge_dt);
-            IF overlap_count > 0 THEN
-                RAISE_APPLICATION_ERROR(-20041, 'Overlapping admissions for the same bed.');
-            END IF;
-        END LOOP;
-    END AFTER STATEMENT;
-END trg_hosp_bed_overlap;
-/
-
-DECLARE
-    invalid_objects PLS_INTEGER;
-BEGIN
-    SELECT COUNT(*) INTO invalid_objects FROM user_objects
-    WHERE object_name = 'TRG_HOSP_BED_OVERLAP' AND object_type = 'TRIGGER' AND status <> 'VALID';
-    IF invalid_objects > 0 THEN
-        RAISE_APPLICATION_ERROR(-20042, 'Trigger compilation failed. Query USER_ERRORS.');
-    END IF;
-END;
-/
 
 PROMPT Hospital schema created.
