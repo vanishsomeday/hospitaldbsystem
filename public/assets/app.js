@@ -38,3 +38,28 @@ if (patientList) {
         if (event.key === 'Escape' && !event.defaultPrevented) document.querySelector('.patient-close')?.click();
     });
 }
+
+document.querySelectorAll('[data-open-dialog]').forEach(button => {
+    button.addEventListener('click', () => document.getElementById(button.dataset.openDialog)?.showModal());
+});
+document.querySelectorAll('[data-close-registration]').forEach(button => {
+    button.addEventListener('click', () => button.closest('dialog')?.close());
+});
+const workflowTabs = [...document.querySelectorAll('[data-workflow-tab]')];
+const workflowPanels = [...document.querySelectorAll('[data-workflow-panel]')];
+if (workflowTabs.length) {
+    const key = 'hospital.workflow.' + new URLSearchParams(location.search).get('page');
+    const activate = index => {
+        workflowTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.workflowTab === index)));
+        workflowPanels.forEach(panel => { panel.hidden = panel.dataset.workflowPanel !== index; });
+        try { sessionStorage.setItem(key, index); } catch (_) {}
+    };
+    let selected = '0';
+    try { selected = sessionStorage.getItem(key) || '0'; } catch (_) {}
+    const anchor = location.hash.slice(1);
+    const target = anchor && document.getElementById(anchor)?.closest('[data-workflow-panel]');
+    if (target) selected = target.dataset.workflowPanel;
+    if (!workflowTabs.some(tab => tab.dataset.workflowTab === selected)) selected = '0';
+    activate(selected);
+    workflowTabs.forEach(tab => tab.addEventListener('click', () => activate(tab.dataset.workflowTab)));
+}
