@@ -173,6 +173,11 @@ final class Hospital
         return $page->fetch($this->db, $sql . ' ORDER BY ' . $sort, $bind);
     }
 
+    public function patientHasHistory(string $id): bool
+    {
+        return $this->db->one('SELECT RECEPTION_ID FROM APPOINTMENTS WHERE PATIENT_ID = :id FETCH FIRST 1 ROW ONLY', ['id' => $id]) !== null;
+    }
+
     public function patientChoices(): array
     {
         return $this->db->all('SELECT PATIENT_ID, PATIENT_NAME FROM PATIENTS ORDER BY PATIENT_NAME, PATIENT_ID');
@@ -440,7 +445,7 @@ final class Hospital
         if (!$this->db->one('SELECT PATIENT_ID FROM PATIENTS WHERE PATIENT_ID = :id FOR UPDATE', ['id' => $id])) {
             throw new InputError('환자를 찾을 수 없습니다.');
         }
-        if ($this->db->one('SELECT RECEPTION_ID FROM APPOINTMENTS WHERE PATIENT_ID = :id FETCH FIRST 1 ROW ONLY', ['id' => $id])) {
+        if ($this->patientHasHistory($id)) {
             throw new InputError('예약·접수 이력이 있는 환자는 삭제할 수 없습니다.');
         }
         if (!$this->db->execute('DELETE FROM PATIENTS WHERE PATIENT_ID = :id', ['id' => $id])) {
