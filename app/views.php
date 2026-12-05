@@ -165,16 +165,17 @@ function listPage(string $key): ListPage
 
 function pager(string $route, string $key, string $label, ListPage $page, array $params = []): void
 {
-    if ($page->number === 1 && !$page->hasNext) {
-        return;
-    }
     $target = fn(int $number) => e(url($route, [$key => $number] + $params) . '#' . $key);
+    $first = max(1, $page->number - 2);
+    $last = $page->number + ($page->hasNext ? 1 : 0);
     ?>
     <nav class="pagination" aria-label="<?= e($label) ?> 페이지">
-        <?php if ($page->number > 2): ?><a class="button secondary compact" href="<?= $target(1) ?>">처음</a><?php endif ?>
-        <?php if ($page->number > 1): ?><a class="button secondary compact" href="<?= $target($page->number - 1) ?>">이전</a><?php endif ?>
-        <span aria-current="page"><?= e($page->number) ?>페이지</span>
-        <?php if ($page->hasNext): ?><a class="button secondary compact" href="<?= $target($page->number + 1) ?>">다음</a><?php endif ?>
+        <?php if ($page->number > 1): ?><a class="button secondary compact" href="<?= $target($page->number - 1) ?>">이전</a><?php else: ?><span class="pagination-disabled" aria-disabled="true">이전</span><?php endif ?>
+        <?php if ($first > 1): ?><a class="button secondary compact" href="<?= $target(1) ?>">1</a><?php if ($first > 2): ?><span>…</span><?php endif ?><?php endif ?>
+        <?php for ($n = $first; $n <= $last; $n++): ?>
+            <?php if ($n === $page->number): ?><span class="pagination-current" aria-current="page"><?= e($n) ?></span><?php else: ?><a class="button secondary compact" href="<?= $target($n) ?>"><?= e($n) ?></a><?php endif ?>
+        <?php endfor ?>
+        <?php if ($page->hasNext): ?><a class="button secondary compact" href="<?= $target($page->number + 1) ?>">다음</a><?php else: ?><span class="pagination-disabled" aria-disabled="true">다음</span><?php endif ?>
     </nav>
     <?php
 }
