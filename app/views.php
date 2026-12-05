@@ -69,7 +69,7 @@ function layout(string $page, string $content): void
             <?= button('로그아웃', 'logout') ?></form>
         </div>
     </aside>
-    <main class="main">
+    <main class="main main-<?= e($page) ?>">
         <header class="page-header"><h1><?= e(PAGE_NAMES[$page]) ?></h1><time><?= e(date('Y년 m월 d일')) ?></time></header>
         <?php notice() ?>
         <?= $content ?>
@@ -312,6 +312,7 @@ function receptionView(Hospital $hospital): void
         $doctorChoice[$doctor['DOCTOR_ID']] = $doctor['DEPT_NAME'] . ' · ' . $doctor['DOC_NAME'];
     }
     ?>
+<div class="reception-sticky">
 <section class="panel">
     <header class="panel-head"><h2>예약 · 접수 등록</h2><?= linkButton('환자 검색 · 등록', 'patients') ?></header>
     <?php form('reception', 'book', [], 'form-grid') ?>
@@ -327,9 +328,12 @@ function receptionView(Hospital $hospital): void
     <?php input('appointment', '예약 일시', 'datetime-local', '', false) ?>
     <div class="form-end"><?= button('등록') ?></div></form>
 </section>
-<section class="panel">
+<section class="panel reception-search">
     <header class="panel-head" id="list_page"><h2>요청 및 진행 현황</h2></header>
     <?php searchForm('reception', $query, '환자 · 의사 · 접수 ID') ?>
+</section>
+</div>
+<section class="panel reception-results" aria-label="요청 및 진행 현황 목록">
     <?php visitTable($hospital, $hospital->visits('reception', $query, page: $page), 'reception') ?>
     <?php pager('reception', 'list_page', '요청 및 진행 현황', $page, ['q' => $query, 'patient' => $selected]) ?>
 </section>
