@@ -293,9 +293,17 @@ function patientsView(Hospital $hospital): void
     <?= button($patient ? '변경 저장' : '환자 등록') ?></form>
     <?php if ($patient): ?>
         <?= linkButton('이 환자로 접수', 'reception', ['patient' => $patient['PATIENT_ID']], 'button ghost') ?>
-        <?php form('patients', 'patient_delete', ['id' => $patient['PATIENT_ID']], 'stack spaced') ?>
-        <label><input type="checkbox" name="confirm_delete" value="yes" required> 이 환자를 삭제합니다. 예약·접수 이력이 있으면 삭제할 수 없습니다.</label>
-        <?= button('환자 삭제', 'button secondary') ?></form>
+        <?php if ($hospital->patientHasHistory((string)$patient['PATIENT_ID'])): ?>
+            <div class="stack spaced">
+                <p>예약·접수 이력이 존재하여 삭제할 수 없습니다. 취소된 예약도 이력에 포함됩니다.</p>
+                <button type="button" class="button secondary" disabled>환자 삭제</button>
+            </div>
+        <?php else: ?>
+            <?php form('patients', 'patient_delete', ['id' => $patient['PATIENT_ID']], 'stack spaced') ?>
+            <p>예약·접수 이력이 없는 환자입니다. 삭제 후에는 복구할 수 없습니다.</p>
+            <label><input type="checkbox" name="confirm_delete" value="yes" required> 이 환자의 정보를 삭제하는 데 동의합니다.</label>
+            <?= button('환자 삭제', 'button secondary') ?></form>
+        <?php endif ?>
     <?php endif ?>
 </section>
 </div>
