@@ -114,8 +114,15 @@ final class Hospital
         }
         $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
         $order = in_array($scope, ['clinic', 'admissions'], true) ? 'ASC' : 'DESC';
-        return ($page ?? new ListPage())->fetch($this->db, $this->visitSelect() . $where
-            . " ORDER BY COALESCE(a.APPT_DT, a.RECEPT_DT) $order NULLS LAST, a.RECEPTION_ID", $bind);
+        $page ??= new ListPage();
+        $sort = $page->order("COALESCE(a.APPT_DT, a.RECEPT_DT) $order NULLS LAST, a.RECEPTION_ID", [
+            'date_desc' => ['최신 일시순', 'COALESCE(a.APPT_DT, a.RECEPT_DT) DESC NULLS LAST'],
+            'date_asc' => ['오래된 일시순', 'COALESCE(a.APPT_DT, a.RECEPT_DT) ASC NULLS LAST'],
+            'name_asc' => ['환자명 가나다순', 'p.PATIENT_NAME ASC'],
+            'doctor_asc' => ['의사명 가나다순', 'd.DOC_NAME ASC'],
+            'status_asc' => ['상태순', 'a.STATUS ASC'],
+        ], 'a.RECEPTION_ID');
+        return $page->fetch($this->db, $this->visitSelect() . $where . ' ORDER BY ' . $sort, $bind);
     }
 
     public function scheduledVisits(string $day): array
@@ -155,7 +162,15 @@ final class Hospital
                             INSTR(UPPER(CAST(PATIENT_ID AS VARCHAR2(50))), UPPER(:q)) > 0 OR INSTR(PHONE, :q) > 0';
             $bind['q'] = $search;
         }
-        return ($page ?? new ListPage())->fetch($this->db, $sql . ' ORDER BY PATIENT_NAME, PATIENT_ID', $bind);
+        $page ??= new ListPage();
+        $sort = $page->order('PATIENT_NAME, PATIENT_ID', [
+            'name_asc' => ['성명 가나다순', 'PATIENT_NAME ASC'],
+            'name_desc' => ['성명 역순', 'PATIENT_NAME DESC'],
+            'birth_asc' => ['생년월일 오름차순', 'BIRTH_DATE ASC NULLS LAST'],
+            'birth_desc' => ['생년월일 내림차순', 'BIRTH_DATE DESC NULLS LAST'],
+            'id_asc' => ['환자 ID순', 'PATIENT_ID ASC'],
+        ], 'PATIENT_ID');
+        return $page->fetch($this->db, $sql . ' ORDER BY ' . $sort, $bind);
     }
 
     public function patientChoices(): array
@@ -189,12 +204,18 @@ final class Hospital
 
     public function history(string $patient, string $currentReception, ?ListPage $page = null): array
     {
-        return ($page ?? new ListPage())->fetch($this->db, "SELECT m.RECORD_ID, a.RECEPTION_ID, d.DOC_NAME,
+        $page ??= new ListPage();
+        $sort = $page->order('m.TREATMENT_DT DESC, m.RECORD_ID', [
+            'date_desc' => ['진료 최신순', 'm.TREATMENT_DT DESC'],
+            'date_asc' => ['진료 오래된순', 'm.TREATMENT_DT ASC'],
+            'doctor_asc' => ['의사명 가나다순', 'd.DOC_NAME ASC'],
+        ], 'm.RECORD_ID');
+        return $page->fetch($this->db, "SELECT m.RECORD_ID, a.RECEPTION_ID, d.DOC_NAME,
                   TO_CHAR(m.TREATMENT_DT, '" . self::TIME . "') AS TREATED, m.SYMPTOM, m.DIAGNOSIS
             FROM MEDICAL_RECORDS m JOIN APPOINTMENTS a ON a.RECEPTION_ID = m.RECEPTION_ID
             JOIN DOCTORS d ON d.DOCTOR_ID = a.DOCTOR_ID
             WHERE a.PATIENT_ID = :patient AND a.RECEPTION_ID <> :current_reception
-            ORDER BY m.TREATMENT_DT DESC, m.RECORD_ID", ['patient' => $patient, 'current_reception' => $currentReception], 20);
+            ORDER BY $sort", ['patient' => $patient, 'current_reception' => $currentReception], 20);
     }
 
     public function tests(?string $record = null, ?ListPage $page = null, ?bool $waitingOnly = null): array
@@ -215,8 +236,16 @@ final class Hospital
             null => '',
         };
         $priority = $waitingOnly === null ? 'CASE WHEN t.STATUS = :waiting THEN 0 ELSE 1 END, ' : '';
-        return ($page ?? new ListPage())->fetch($this->db, $sql . $filter . ' ORDER BY ' . $priority
-            . 't.RSV_DT DESC NULLS LAST, t.TEST_ID', ['waiting' => $this->term('test_waiting')]);
+        $page ??= new ListPage();
+        $sort = $page->order('t.RSV_DT DESC NULLS LAST, t.TEST_ID', [
+            'date_desc' => ['예약 최신순', 't.RSV_DT DESC NULLS LAST'],
+            'date_asc' => ['예약 오래된순', 't.RSV_DT ASC NULLS LAST'],
+            'exec_desc' => ['실시 최신순', 't.EXEC_DT DESC NULLS LAST'],
+            'name_asc' => ['환자명 가나다순', 'p.PATIENT_NAME ASC'],
+            'test_asc' => ['검사명 가나다순', 'i.TEST_NAME ASC'],
+            'status_asc' => ['상태순', 't.STATUS ASC'],
+        ], 't.TEST_ID');
+        return $page->fetch($this->db, $sql . $filter . ' ORDER BY ' . $priority . $sort, ['waiting' => $this->term('test_waiting')]);
     }
 
     public function prescriptions(string $record): array
@@ -266,8 +295,14 @@ final class Hospital
         if ($record !== null) {
             return $this->db->all($sql . ' WHERE ad.RECORD_ID = :id', ['id' => $record]);
         }
-        return ($page ?? new ListPage())->fetch($this->db, $sql
-            . ' ORDER BY CASE WHEN ad.DISCHARGE_DT IS NULL THEN 0 ELSE 1 END, ad.ADMIT_DT DESC, ad.ADMIT_ID', [], 100);
+        $page ??= new ListPage();
+        $sort = $page->order('CASE WHEN ad.DISCHARGE_DT IS NULL THEN 0 ELSE 1 END, ad.ADMIT_DT DESC, ad.ADMIT_ID', [
+            'date_desc' => ['입원 최신순', 'ad.ADMIT_DT DESC NULLS LAST'],
+            'date_asc' => ['입원 오래된순', 'ad.ADMIT_DT ASC NULLS LAST'],
+            'name_asc' => ['환자명 가나다순', 'p.PATIENT_NAME ASC'],
+            'room_asc' => ['병실·병상순', 'r.ROOM_NO ASC, b.BED_NO ASC'],
+        ], 'ad.ADMIT_ID');
+        return $page->fetch($this->db, $sql . ' ORDER BY ' . $sort, [], 100);
     }
 
     public function testCatalog(): array
@@ -296,11 +331,20 @@ final class Hospital
 
     public function payments(?ListPage $page = null): array
     {
-        return ($page ?? new ListPage())->fetch($this->db, "SELECT y.PAY_ID, y.RECEPTION_ID, p.PATIENT_NAME, y.TOTAL_AMT, y.PATIENT_AMT,
+        $page ??= new ListPage();
+        $sort = $page->order('y.PAY_DT DESC NULLS LAST, y.PAY_ID', [
+            'date_desc' => ['수납 최신순', 'y.PAY_DT DESC NULLS LAST'],
+            'date_asc' => ['수납 오래된순', 'y.PAY_DT ASC NULLS LAST'],
+            'name_asc' => ['환자명 가나다순', 'p.PATIENT_NAME ASC'],
+            'amount_desc' => ['청구금액 높은순', 'y.TOTAL_AMT DESC'],
+            'amount_asc' => ['청구금액 낮은순', 'y.TOTAL_AMT ASC'],
+            'status_asc' => ['상태순', 'y.STATUS ASC'],
+        ], 'y.PAY_ID');
+        return $page->fetch($this->db, "SELECT y.PAY_ID, y.RECEPTION_ID, p.PATIENT_NAME, y.TOTAL_AMT, y.PATIENT_AMT,
             y.PAID_AMT, y.STATUS, y.PAY_METHOD, TO_CHAR(y.PAY_DT, '" . self::TIME . "') AS PAID_TIME
             FROM PAYMENTS y JOIN APPOINTMENTS a ON a.RECEPTION_ID = y.RECEPTION_ID
             JOIN PATIENTS p ON p.PATIENT_ID = a.PATIENT_ID
-            ORDER BY y.PAY_DT DESC NULLS LAST, y.PAY_ID", [], 100);
+            ORDER BY $sort", [], 100);
     }
 
     public function bill(string $id): array
