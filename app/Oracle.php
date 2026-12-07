@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/HospitalIdentifiers.php';
+
 final class OracleError extends RuntimeException {}
 
 final class Oracle
@@ -111,20 +113,18 @@ final class Oracle
 
     public function insert(string $table, array $values, ?string $idColumn = null, string $prefix = ''): ?string
     {
+        $values = HospitalIdentifiers::values($table, $values);
         $id = null;
         if ($idColumn !== null) {
             $info = $this->column($table, $idColumn);
-            if ($info['IDENTITY_COLUMN'] !== 'YES' && trim((string)$info['DATA_DEFAULT']) === '') {
-                if (!in_array($info['DATA_TYPE'], ['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR'], true)) {
-                    throw new RuntimeException($table . '의 숫자 ID에 IDENTITY 또는 기본 시퀀스가 필요합니다.');
-                }
-                $length = min(20, (int)$info['CHAR_LENGTH']);
-                if ($length <= strlen($prefix)) {
-                    throw new RuntimeException($table . '의 ID 컬럼 길이를 확인하세요.');
-                }
-                $id = $prefix . strtoupper(substr(bin2hex(random_bytes(12)), 0, $length - strlen($prefix)));
-                $values = [$idColumn => $id] + $values;
+            if ($idColumn !== (HospitalIdentifiers::KEYS[$table] ?? null)
+                || !in_array($info['DATA_TYPE'], ['VARCHAR2', 'CHAR', 'NVARCHAR2', 'NCHAR'], true)
+                || $info['IDENTITY_COLUMN'] === 'YES') {
+                throw new RuntimeException($table . '의 ID 컬럼은 표준 문자열 ID 정책과 호환되어야 합니다.');
             }
+            $id = $this->newIdentifier($table, $values);
+            if (strlen($id) > (int)$info['CHAR_LENGTH']) throw new RuntimeException('ID 컬럼 길이를 확인하세요.');
+            $values = [$idColumn => $id] + $values;
         }
         $tokens = [];
         $bind = [];
@@ -139,14 +139,31 @@ final class Oracle
             }
         }
         $sql = 'INSERT INTO ' . $table . ' (' . implode(', ', array_keys($values)) . ') VALUES (' . implode(', ', $tokens) . ')';
-        if ($idColumn !== null && $id === null) {
-            $bind['new_id'] = null;
-            $statement = $this->run($sql . " RETURNING $idColumn INTO :new_id", $bind, 'new_id');
-            oci_free_statement($statement);
-            return (string)$bind['new_id'];
-        }
         $this->execute($sql, $bind);
         return $id;
+    }
+
+    public function newIdentifier(string $table, array $values = []): string
+    {
+        $values = HospitalIdentifiers::values($table, $values);
+        return HospitalIdentifiers::generate($table,$values,function(string $t,string $pk,string $p,int $width,bool $bare): string {
+            $series = $t . ':' . $p;
+            $row = $this->one('SELECT LAST_VALUE FROM HOSP_ID_COUNTERS WHERE SERIES_KEY=:series FOR UPDATE', ['series'=>$series]);
+            if (!$row) {
+                try {
+                    $this->execute('INSERT INTO HOSP_ID_COUNTERS (SERIES_KEY,LAST_VALUE) VALUES (:series,0)', ['series'=>$series]);
+                } catch (OracleError $e) {
+                    // A concurrent first user may have created the same series while we waited.
+                    if ($e->getCode() !== 1) throw $e;
+                }
+                $row = $this->one('SELECT LAST_VALUE FROM HOSP_ID_COUNTERS WHERE SERIES_KEY=:series FOR UPDATE', ['series'=>$series]);
+            }
+            if (!$row) throw new RuntimeException('ID 일련번호를 잠그지 못했습니다.');
+            $existing=array_column($this->all("SELECT $pk AS ID FROM $t WHERE $pk LIKE :prefix",['prefix'=>$p.'%']),'ID');
+            [$id,$last]=HospitalIdentifiers::next($p,$width,$bare,(int)$row['LAST_VALUE'],$existing);
+            $this->execute('UPDATE HOSP_ID_COUNTERS SET LAST_VALUE=:last WHERE SERIES_KEY=:series',['last'=>$last,'series'=>$series]);
+            return $id;
+        });
     }
 
     public function all(string $sql, array $bind = []): array
