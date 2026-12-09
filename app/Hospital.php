@@ -225,7 +225,7 @@ final class Hospital
 
     public function tests(?string $record = null, ?ListPage $page = null, ?bool $waitingOnly = null): array
     {
-        $sql = "SELECT t.TEST_ID, t.STATUS, t.RESULT_VAL, i.TEST_NAME, i.BASE_PRICE, a.RECEPTION_ID, p.PATIENT_NAME,
+        $sql = "SELECT t.TEST_ID, t.STATUS, t.RESULT_VAL, i.TEST_NAME, i.BASE_PRICE, a.RECEPTION_ID, a.PATIENT_ID, p.PATIENT_NAME,
                        TO_CHAR(t.RSV_DT, '" . self::TIME . "') AS RSV_TIME,
                        TO_CHAR(t.EXEC_DT, '" . self::TIME . "') AS EXEC_TIME
                 FROM TEST_RECORDS t JOIN TEST_ITEMS i ON t.TEST_CODE = i.TEST_CODE
@@ -264,7 +264,7 @@ final class Hospital
     public function beds(): array
     {
         return $this->db->all('SELECT b.BED_ID, b.BED_NO, b.STATUS, r.ROOM_NO, r.FLOOR,
-                                      r.{ROOMS.STATUS} AS ROOM_STATUS, ad.ADMIT_ID, p.PATIENT_NAME
+                                      r.{ROOMS.STATUS} AS ROOM_STATUS, ad.ADMIT_ID, p.PATIENT_ID, p.PATIENT_NAME
                                FROM BEDS b JOIN ROOMS r ON r.ROOM_ID = b.ROOM_ID
                                LEFT JOIN ADMISSIONS ad ON ad.BED_ID = b.BED_ID AND ad.DISCHARGE_DT IS NULL
                                LEFT JOIN MEDICAL_RECORDS m ON m.RECORD_ID = ad.RECORD_ID
@@ -291,7 +291,7 @@ final class Hospital
 
     public function stays(?string $record = null, ?ListPage $page = null): array
     {
-        $sql = "SELECT ad.ADMIT_ID, a.RECEPTION_ID, p.PATIENT_NAME, r.ROOM_NO, b.BED_NO, ad.REASON,
+        $sql = "SELECT ad.ADMIT_ID, a.RECEPTION_ID, a.PATIENT_ID, p.PATIENT_NAME, r.ROOM_NO, b.BED_NO, ad.REASON,
                        TO_CHAR(ad.ADMIT_DT, '" . self::TIME . "') AS ADMIT_TIME,
                        TO_CHAR(ad.DISCHARGE_DT, '" . self::TIME . "') AS DISCHARGE_TIME
                 FROM ADMISSIONS ad JOIN MEDICAL_RECORDS m ON m.RECORD_ID = ad.RECORD_ID
@@ -345,7 +345,7 @@ final class Hospital
             'amount_asc' => ['청구금액 낮은순', 'y.TOTAL_AMT ASC'],
             'status_asc' => ['상태순', 'y.STATUS ASC'],
         ], 'y.PAY_ID');
-        return $page->fetch($this->db, "SELECT y.PAY_ID, y.RECEPTION_ID, p.PATIENT_NAME, y.TOTAL_AMT, y.PATIENT_AMT,
+        return $page->fetch($this->db, "SELECT y.PAY_ID, y.RECEPTION_ID, a.PATIENT_ID, p.PATIENT_NAME, y.TOTAL_AMT, y.PATIENT_AMT,
             y.PAID_AMT, y.STATUS, y.PAY_METHOD, TO_CHAR(y.PAY_DT, '" . self::TIME . "') AS PAID_TIME
             FROM PAYMENTS y JOIN APPOINTMENTS a ON a.RECEPTION_ID = y.RECEPTION_ID
             JOIN PATIENTS p ON p.PATIENT_ID = a.PATIENT_ID

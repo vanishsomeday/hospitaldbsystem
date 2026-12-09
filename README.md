@@ -3,6 +3,10 @@
 PHP와 Oracle을 이용한 병원 관리 웹 프로그램입니다.
 환자 관리, 예약·접수, 진료, 검사·처방, 입원·퇴원, 수납 기능을 제공합니다.
 
+## 발표 종료 및 최종본 (2026-12-09)
+
+발표를 마친 수업 프로젝트의 최종 웹 소스입니다. 원격 main의 최신 스키마·ID 정책과 로컬 배포본의 환자 이동·모바일 화면 수정을 통합했습니다. ID 발급용 보조 테이블 준비와 기존 데이터 변환 절차는 [ID 정책](docs/id-policy.md)을 확인하세요. GitHub 반영과 학교 서버 배포는 별개이며, 이번 정리에서는 학교 서버나 Oracle 데이터를 변경하지 않았습니다.
+
 ## 실행 환경
 
 - Apache + PHP 8.1 이상
@@ -83,6 +87,8 @@ php tests/regression.php
 php tests/duplicates.php
 php tests/chart_conflict.php
 php tests/pagination.php
+php tests/identifiers.php
+php tests/patient_navigation.php
 find app public tests -name '*.php' -exec php -l {} \;
 ```
 

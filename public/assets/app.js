@@ -76,7 +76,7 @@ document.querySelectorAll('.pagination[data-sort-key]').forEach(pager => {
     try { options = JSON.parse(pager.dataset.sortOptions); } catch (_) { return; }
     if (!Object.keys(options).length) return;
     const panel = pager.closest('.panel');
-    const header = panel?.querySelector('.panel-head');
+    const header = document.getElementById(pager.dataset.sortKey) ?? panel?.querySelector('.panel-head');
     if (!header) return;
     const label = document.createElement('label');
     label.className = 'list-sort';
@@ -127,4 +127,44 @@ document.querySelectorAll('.table-wrap').forEach(wrap => {
     });
     label.append(select);
     wrap.before(label);
+});
+
+const menuToggle = document.querySelector('.menu-toggle');
+if (menuToggle) {
+    const sidebar = menuToggle.closest('.sidebar');
+    const mobile = window.matchMedia('(max-width: 700px)');
+    const isOpen = () => menuToggle.getAttribute('aria-expanded') === 'true';
+    const setMenuOpen = open => {
+        menuToggle.setAttribute('aria-expanded', String(open));
+        menuToggle.setAttribute('aria-label', open ? '주 메뉴 닫기' : '주 메뉴 열기');
+    };
+
+    menuToggle.addEventListener('click', () => setMenuOpen(!isOpen()));
+    document.addEventListener('click', event => {
+        if (isOpen() && !sidebar.contains(event.target)) setMenuOpen(false);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && isOpen()) {
+            event.preventDefault();
+            setMenuOpen(false);
+            menuToggle.focus();
+        }
+    }, true);
+    mobile.addEventListener('change', () => setMenuOpen(false));
+    menuToggle.hidden = false;
+}
+
+// An actual name link handles keyboard/new-tab use. Clicking other non-interactive
+// cells is a shortcut; forms, buttons, text selection and scrolling keep their jobs.
+document.querySelectorAll('[data-patient-row]').forEach(row => {
+    let origin = null;
+    row.addEventListener('pointerdown', event => { origin = {x: event.clientX, y: event.clientY}; });
+    row.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (event.target.closest('a, button, input, select, textarea, label, form, summary')) return;
+        if (window.getSelection()?.toString()) return;
+        if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8) return;
+        const link = row.querySelector('a.patient-link');
+        if (link) link.click();
+    });
 });
